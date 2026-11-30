@@ -66,8 +66,8 @@ window.Cifra = window.Cifra || {};
   Cloud.pull = async function (db) {
     const sync = syncState(db);
     const [fr, sr] = await Promise.all([
-      sb.from('folders').select('id,name,parent_id,created_at'),
-      sb.from('songs').select('id,data,updated_at'),
+      sb.from('cifra_folders').select('id,name,parent_id,created_at'),
+      sb.from('cifra_songs').select('id,data,updated_at'),
     ]);
     if (fr.error) throw fr.error;
     if (sr.error) throw sr.error;
@@ -127,18 +127,18 @@ window.Cifra = window.Cifra || {};
       const delF = Object.keys(sync.folders).filter((id) => !fids.has(id));
       if (changedF.length) {
         const hashes = changedF.map(folderHash);
-        const { error } = await sb.from('folders').upsert(changedF.map((f) => ({ user_id: user.id, id: f.id, name: f.name, parent_id: f.parentId || null, created_at: f.createdAt || Date.now() })), { onConflict: 'user_id,id' });
+        const { error } = await sb.from('cifra_folders').upsert(changedF.map((f) => ({ user_id: user.id, id: f.id, name: f.name, parent_id: f.parentId || null, created_at: f.createdAt || Date.now() })), { onConflict: 'user_id,id' });
         if (error) throw error;
         changedF.forEach((f, i) => (sync.folders[f.id] = hashes[i]));
       }
       if (changedS.length) {
         const hashes = changedS.map(songHash);
-        const { error } = await sb.from('songs').upsert(changedS.map((s) => ({ user_id: user.id, id: s.id, folder_id: s.folderId || null, title: s.title || '', artist: s.artist || '', data: s, updated_at: s.updatedAt || Date.now() })), { onConflict: 'user_id,id' });
+        const { error } = await sb.from('cifra_songs').upsert(changedS.map((s) => ({ user_id: user.id, id: s.id, folder_id: s.folderId || null, title: s.title || '', artist: s.artist || '', data: s, updated_at: s.updatedAt || Date.now() })), { onConflict: 'user_id,id' });
         if (error) throw error;
         changedS.forEach((s, i) => (sync.songs[s.id] = hashes[i]));
       }
-      if (delS.length) { const { error } = await sb.from('songs').delete().in('id', delS); if (error) throw error; delS.forEach((id) => delete sync.songs[id]); }
-      if (delF.length) { const { error } = await sb.from('folders').delete().in('id', delF); if (error) throw error; delF.forEach((id) => delete sync.folders[id]); }
+      if (delS.length) { const { error } = await sb.from('cifra_songs').delete().in('id', delS); if (error) throw error; delS.forEach((id) => delete sync.songs[id]); }
+      if (delF.length) { const { error } = await sb.from('cifra_folders').delete().in('id', delF); if (error) throw error; delF.forEach((id) => delete sync.folders[id]); }
       C.saveLocalOnly();
       setStatus('synced');
       clearTimeout(retryT);
@@ -160,10 +160,10 @@ window.Cifra = window.Cifra || {};
   Cloud.subscribe = function () {
     if (!sb || !user || channel) return;
     channel = sb.channel('cifras-' + user.id)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('song', p))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'folders', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('folder', p))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'songs' }, (p) => applyRemote('song', p))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'folders' }, (p) => applyRemote('folder', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cifra_songs', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('song', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cifra_folders', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('folder', p))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'cifra_songs' }, (p) => applyRemote('song', p))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'cifra_folders' }, (p) => applyRemote('folder', p))
       .subscribe();
   };
 
