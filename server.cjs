@@ -1,4 +1,4 @@
-// Servidor local simples (sem dependências): node server.js  ->  http://localhost:5197
+// Servidor local simples (sem dependências): node server.cjs  ->  http://localhost:5197
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

@@ -1112,7 +1112,7 @@
   // ---------------------------------------------------------
   // Contas e sincronização
   // ---------------------------------------------------------
-  const SYNC_TXT = { idle: '', pending: '● alterações', saving: '↻ salvando…', synced: '☁ sincronizado', offline: '⚠ sem internet, salvo aqui' };
+  const SYNC_TXT = { idle: '', pending: '● alterações', saving: '↻ salvando…', synced: '☁ sincronizado', offline: '⚠ sem internet, salvo aqui', expired: '⚠ sessão expirou, entre de novo' };
   function renderAccount() {
     const a = $('#account');
     const u = C.Cloud.user();
@@ -1140,7 +1140,8 @@
     openModal(`<h3>Minha conta</h3>
       <label class="field" style="margin-bottom:10px"><span>Nome</span><input class="full" id="accName" value="${esc(C.Cloud.displayName())}"></label>
       <p style="margin:0 0 10px">E-mail: <b style="color:var(--text)">${esc(u.email)}</b></p>
-      <label class="field"><span>Nova senha (opcional)</span><input class="full" id="accPass" type="password" placeholder="mínimo 6 caracteres" autocomplete="new-password"></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><label class="field" style="flex:1;min-width:160px"><span>Senha atual</span><input class="full" id="accCur" type="password" placeholder="para trocar a senha" autocomplete="current-password"></label>
+      <label class="field" style="flex:1;min-width:160px"><span>Nova senha</span><input class="full" id="accPass" type="password" placeholder="mínimo 6 caracteres" autocomplete="new-password"></label></div>
       <p style="margin-top:12px;font-size:12px">Suas músicas ficam salvas na nuvem e aparecem em qualquer aparelho em que você entrar com esta conta.</p>
       <div class="row"><button class="btn danger" id="accOut" style="margin-right:auto">Sair da conta</button><button class="btn" id="accCancel">Fechar</button><button class="btn primary" id="accSave">Salvar</button></div>`, (card) => {
       card.querySelector('#accCancel').onclick = closeModal;
@@ -1150,7 +1151,7 @@
           const n = card.querySelector('#accName').value.trim();
           const p = card.querySelector('#accPass').value;
           if (n && n !== C.Cloud.displayName()) await C.Cloud.updateName(n);
-          if (p) { if (p.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres'); await C.Cloud.updatePassword(p); }
+          if (p) { if (p.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres'); await C.Cloud.updatePassword(p, card.querySelector('#accCur').value); }
           closeModal(); renderAccount(); toast('Conta atualizada ✓');
         } catch (e) { toast(C.Cloud.errorText(e)); }
       };
@@ -1192,6 +1193,7 @@
     };
     document.querySelectorAll('#authTabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.t)));
     $('#authForgot').onclick = (e) => { e.preventDefault(); setMode('reset'); };
+    $('#authForgot').style.display = C.Cloud.canReset ? '' : 'none';
     $('#authLocal').onclick = (e) => { e.preventDefault(); localStorage.setItem('cifras-local-mode', '1'); auth.classList.add('hidden'); startLocal(); };
     $('#authForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -1260,7 +1262,7 @@
 
   async function boot() {
     try {
-      if (C.Cloud.configured) {
+      if (await C.Cloud.detect()) {
         C.Cloud.onAuth((ev) => {
           if (ev === 'PASSWORD_RECOVERY') setTimeout(async () => {
             const p = await ask('Digite sua nova senha', '', 'mínimo 6 caracteres');

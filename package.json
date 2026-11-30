@@ -1,0 +1,15 @@
+{
+  "name": "cifra-studio",
+  "private": true,
+  "type": "module",
+  "description": "Cifre músicas clicando na palavra",
+  "scripts": {
+    "dev": "node server.cjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

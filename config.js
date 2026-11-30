@@ -1,6 +1,6 @@
-/* Configuração da nuvem (Supabase). Deixe vazio para usar só neste aparelho.
-   A "publishable key" é pública por natureza: os dados são protegidos pelas regras (RLS) do banco. */
+/* Configuração da nuvem.
+   As contas usam as funções em /api (Vercel + banco Neon). Onde não existe servidor
+   (ex.: abrindo o arquivo direto), o app funciona só neste aparelho. */
 window.CIFRA_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  api: 'api',
 };

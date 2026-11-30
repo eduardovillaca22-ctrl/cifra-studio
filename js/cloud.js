@@ -1,110 +1,135 @@
 /* =========================================================
-   Nuvem (Supabase): contas de usuário, sincronização das
-   músicas e pastas entre aparelhos e atualização em tempo real.
-   Sem config.js preenchido, o app funciona só neste aparelho.
+   Nuvem (funções do Vercel + banco Neon): contas de usuário e
+   sincronização das músicas e pastas entre aparelhos.
+   Se o servidor não existir (ex.: abrindo o arquivo direto),
+   o app funciona só neste aparelho.
    ========================================================= */
 window.Cifra = window.Cifra || {};
 (function (C) {
-  const cfg = window.CIFRA_CONFIG || {};
+  const API = ((window.CIFRA_CONFIG && window.CIFRA_CONFIG.api) || 'api').replace(/\/$/, '');
   const Cloud = (C.Cloud = {});
-  Cloud.configured = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase);
-  let sb = null, user = null, channel = null;
-  let pushT = null, retryT = null, pushing = false, again = false;
+  Cloud.configured = false;
+  Cloud.canReset = false; // troca de senha por e-mail ainda não disponível
+  let user = null;
+  let pushT = null, retryT = null, pollT = null, pushing = false, again = false;
   Cloud.status = 'idle';
   Cloud.onStatus = null;
   Cloud.onRemote = null;
-
-  if (Cloud.configured) {
-    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  }
-  Cloud.client = () => sb;
   Cloud.user = () => user;
 
   function setStatus(s) { Cloud.status = s; Cloud.onStatus && Cloud.onStatus(s); }
 
+  async function api(path, opts = {}) {
+    const r = await fetch(`${API}/${path}`, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts));
+    let data = {};
+    try { data = await r.json(); } catch (e) { /* resposta vazia */ }
+    if (!r.ok) { const err = new Error(data.error || 'HTTP ' + r.status); err.status = r.status; throw err; }
+    return data;
+  }
+
   // ---------- autenticação ----------
   const MSG = [
     [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
-    [/already registered|already been registered|user already exists/i, 'Este e-mail já tem uma conta. Use “Entrar”.'],
-    [/email not confirmed/i, 'Confirme seu e-mail: abra o link que enviamos para a sua caixa de entrada.'],
-    [/password should be at least|at least 6/i, 'A senha precisa ter pelo menos 6 caracteres.'],
-    [/rate limit|too many/i, 'Muitas tentativas. Espere um pouco e tente de novo.'],
-    [/invalid email|unable to validate email/i, 'E-mail inválido.'],
-    [/failed to fetch|network/i, 'Sem conexão com a internet.'],
+    [/already registered/i, 'Este e-mail já tem uma conta. Use “Entrar”.'],
+    [/at least 6/i, 'A senha precisa ter pelo menos 6 caracteres.'],
+    [/wrong current password/i, 'A senha atual está incorreta.'],
+    [/invalid email/i, 'E-mail inválido.'],
+    [/not logged/i, 'Sua sessão expirou. Entre de novo.'],
+    [/failed to fetch|network|load failed/i, 'Sem conexão com a internet.'],
+    [/banco de dados não configurado/i, 'O servidor ainda não tem banco de dados configurado.'],
   ];
-  Cloud.errorText = (e) => { const m = (e && (e.message || e.error_description)) || String(e); const f = MSG.find(([re]) => re.test(m)); return f ? f[1] : m; };
+  Cloud.errorText = (e) => { const m = (e && e.message) || String(e); const f = MSG.find(([re]) => re.test(m)); return f ? f[1] : m; };
 
-  Cloud.getUser = async function () {
-    if (!sb) return null;
-    const { data } = await sb.auth.getSession();
-    user = data.session ? data.session.user : null;
-    return user;
+  // descobre se há servidor e se já existe sessão
+  Cloud.detect = async function () {
+    if (location.protocol === 'file:') return false;
+    try {
+      const d = await api('auth', { method: 'GET' });
+      Cloud.configured = !!d.ok;
+      user = d.user || null;
+    } catch (e) {
+      // 503 = servidor existe mas sem banco; 404 = sem servidor (ex.: GitHub Pages)
+      Cloud.configured = false;
+    }
+    return Cloud.configured;
   };
-  Cloud.signIn = async (email, password) => { const { data, error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; user = data.user; return user; };
-  Cloud.signUp = async (email, password, name) => {
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.origin + location.pathname } });
-    if (error) throw error;
-    if (data.user && data.user.identities && data.user.identities.length === 0) throw new Error('already registered');
-    user = data.session ? data.user : null;
-    return { user, needsConfirm: !data.session };
-  };
-  Cloud.resetPassword = async (email) => { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw error; };
-  Cloud.updatePassword = async (password) => { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; };
-  Cloud.updateName = async (name) => { const { data, error } = await sb.auth.updateUser({ data: { name } }); if (error) throw error; user = data.user; };
-  Cloud.signOut = async () => { await flush(); if (channel) sb.removeChannel(channel); channel = null; await sb.auth.signOut(); user = null; };
-  Cloud.onAuth = (fn) => sb && sb.auth.onAuthStateChange((ev, session) => fn(ev, session));
-  Cloud.displayName = () => (user && ((user.user_metadata && user.user_metadata.name) || user.email.split('@')[0])) || '';
+  Cloud.getUser = async () => user;
+  Cloud.signIn = async (email, password) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'login', email, password }) }); user = d.user; return user; };
+  Cloud.signUp = async (email, password, name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'signup', email, password, name }) }); user = d.user; return { user, needsConfirm: false }; };
+  Cloud.resetPassword = async () => { throw new Error('Troca de senha por e-mail ainda não está disponível.'); };
+  Cloud.updatePassword = async (newPassword, currentPassword) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', newPassword, currentPassword }) }); user = d.user; };
+  Cloud.updateName = async (name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', name }) }); user = d.user; };
+  Cloud.signOut = async () => { try { await flush(); } catch (e) { /* offline */ } clearInterval(pollT); pollT = null; await api('auth', { method: 'POST', body: JSON.stringify({ action: 'logout' }) }).catch(() => {}); user = null; };
+  Cloud.onAuth = () => {};
+  Cloud.displayName = () => (user && (user.name || user.email.split('@')[0])) || '';
 
   // ---------- hash para saber o que mudou ----------
   function hash(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + str.length; }
   const songHash = (s) => hash(JSON.stringify(s));
   const folderRec = (f) => ({ id: f.id, name: f.name, parentId: f.parentId || null, createdAt: f.createdAt || 0 });
   const folderHash = (f) => hash(JSON.stringify(folderRec(f)));
-  function syncState(db) { if (!db.sync) db.sync = { songs: {}, folders: {} }; return db.sync; }
+  function syncState(db) { if (!db.sync || !db.sync.songs) db.sync = { songs: {}, folders: {}, rev: 0 }; return db.sync; }
 
-  // ---------- baixar e mesclar ----------
+  // ---------- aplica uma alteração vinda do servidor ----------
+  function applySong(db, r, initial) {
+    const sync = syncState(db);
+    const i = db.songs.findIndex((s) => s.id === r.id);
+    const local = i >= 0 ? db.songs[i] : null;
+    if (r.deleted) {
+      if (!local) { delete sync.songs[r.id]; return false; }
+      if (sync.songs[r.id] === undefined && initial) return false; // criada aqui antes de sincronizar
+      db.songs.splice(i, 1); delete sync.songs[r.id];
+      return true;
+    }
+    const incoming = C.migrateSong(Object.assign({}, r.data, { id: r.id }));
+    const h = songHash(incoming);
+    if (local && songHash(local) === h) { sync.songs[r.id] = h; return false; }
+    // mudança local mais nova ainda não enviada: mantém a local
+    if (local && (local.updatedAt || 0) > (r.updatedAt || 0) && songHash(local) !== sync.songs[r.id]) return false;
+    if (local) { Object.keys(local).forEach((k) => delete local[k]); Object.assign(local, incoming); }
+    else db.songs.push(incoming);
+    sync.songs[r.id] = h;
+    return true;
+  }
+  function applyFolder(db, r) {
+    const sync = syncState(db);
+    const i = db.folders.findIndex((f) => f.id === r.id);
+    const local = i >= 0 ? db.folders[i] : null;
+    if (r.deleted) {
+      if (!local) { delete sync.folders[r.id]; return false; }
+      db.folders.splice(i, 1); delete sync.folders[r.id];
+      return true;
+    }
+    const incoming = { id: r.id, name: r.name, parentId: r.parentId || null, createdAt: r.createdAt || 0 };
+    const h = folderHash(incoming);
+    if (local && folderHash(local) === h) { sync.folders[r.id] = h; return false; }
+    if (local && sync.folders[r.id] !== undefined && folderHash(local) !== sync.folders[r.id]) return false; // renomeada aqui, ainda não enviada
+    if (local) Object.assign(local, incoming); else db.folders.push(incoming);
+    sync.folders[r.id] = h;
+    return true;
+  }
+
+  // ---------- baixar ----------
   Cloud.pull = async function (db) {
     const sync = syncState(db);
-    const [fr, sr] = await Promise.all([
-      sb.from('cifra_folders').select('id,name,parent_id,created_at'),
-      sb.from('cifra_songs').select('id,data,updated_at'),
-    ]);
-    if (fr.error) throw fr.error;
-    if (sr.error) throw sr.error;
-    // músicas
-    const remote = new Map(sr.data.map((r) => [r.id, r]));
-    const songs = [];
-    remote.forEach((r) => {
-      const local = db.songs.find((s) => s.id === r.id);
-      const remoteSong = C.migrateSong(Object.assign({}, r.data, { id: r.id }));
-      if (local && (local.updatedAt || 0) > (r.updated_at || 0) && songHash(local) !== sync.songs[r.id]) songs.push(local); // mudança local ainda não enviada
-      else { songs.push(remoteSong); sync.songs[r.id] = songHash(remoteSong); }
-    });
-    db.songs.forEach((s) => {
-      if (remote.has(s.id)) return;
-      if (sync.songs[s.id]) delete sync.songs[s.id]; // apagada em outro aparelho
-      else songs.push(s); // nova, ainda não enviada
-    });
-    // pastas
-    const rf = new Map(fr.data.map((r) => [r.id, r]));
-    const folders = [];
-    rf.forEach((r) => {
-      const local = db.folders.find((f) => f.id === r.id);
-      const remoteF = { id: r.id, name: r.name, parentId: r.parent_id || null, createdAt: r.created_at || 0 };
-      if (local && folderHash(local) !== sync.folders[r.id] && sync.folders[r.id] !== undefined && folderHash(remoteF) === sync.folders[r.id]) folders.push(local);
-      else { folders.push(remoteF); sync.folders[r.id] = folderHash(remoteF); }
-    });
-    db.folders.forEach((f) => {
-      if (rf.has(f.id)) return;
-      if (sync.folders[f.id]) delete sync.folders[f.id];
-      else folders.push(f);
-    });
-    db.songs.splice(0, db.songs.length, ...songs);
-    db.folders.splice(0, db.folders.length, ...folders);
+    const first = !sync.rev;
+    const d = await api('sync?since=' + (sync.rev || 0), { method: 'GET' });
+    if (first) {
+      // primeira vez neste aparelho: o que não está no servidor e já tinha sido sincronizado foi apagado em outro lugar
+      const remoteSongs = new Set(d.songs.filter((s) => !s.deleted).map((s) => s.id));
+      const remoteFolders = new Set(d.folders.filter((f) => !f.deleted).map((f) => f.id));
+      db.songs = db.songs.filter((s) => remoteSongs.has(s.id) || sync.songs[s.id] === undefined);
+      db.folders = db.folders.filter((f) => remoteFolders.has(f.id) || sync.folders[f.id] === undefined);
+      C.db().songs = db.songs; C.db().folders = db.folders;
+    }
+    d.folders.forEach((f) => applyFolder(db, f));
+    d.songs.forEach((s) => applySong(db, s, first));
+    sync.rev = d.rev;
+    C.saveLocalOnly();
     return db;
   };
 
-  // ---------- enviar mudanças ----------
+  // ---------- enviar ----------
   Cloud.schedulePush = function () {
     if (!user) return;
     clearTimeout(pushT);
@@ -119,34 +144,32 @@ window.Cifra = window.Cifra || {};
     const db = C.db();
     const sync = syncState(db);
     try {
-      setStatus('saving');
       const changedF = db.folders.filter((f) => folderHash(f) !== sync.folders[f.id]);
       const changedS = db.songs.filter((s) => songHash(s) !== sync.songs[s.id]);
       const ids = new Set(db.songs.map((s) => s.id)), fids = new Set(db.folders.map((f) => f.id));
       const delS = Object.keys(sync.songs).filter((id) => !ids.has(id));
       const delF = Object.keys(sync.folders).filter((id) => !fids.has(id));
-      if (changedF.length) {
-        const hashes = changedF.map(folderHash);
-        const { error } = await sb.from('cifra_folders').upsert(changedF.map((f) => ({ user_id: user.id, id: f.id, name: f.name, parent_id: f.parentId || null, created_at: f.createdAt || Date.now() })), { onConflict: 'user_id,id' });
-        if (error) throw error;
-        changedF.forEach((f, i) => (sync.folders[f.id] = hashes[i]));
+      if (!changedF.length && !changedS.length && !delS.length && !delF.length) { setStatus('synced'); return; }
+      setStatus('saving');
+      // envia em lotes para não estourar o limite de tamanho
+      const fh = changedF.map(folderHash), sh = changedS.map(songHash);
+      for (let i = 0; i < Math.max(changedF.length, changedS.length, 1); i += 40) {
+        const songs = changedS.slice(i, i + 40), folders = changedF.slice(i, i + 40);
+        const body = { songs, folders: folders.map(folderRec) };
+        if (i === 0) { body.deleteSongs = delS; body.deleteFolders = delF; }
+        await api('sync', { method: 'POST', body: JSON.stringify(body) });
+        folders.forEach((f, k) => (sync.folders[f.id] = fh[i + k]));
+        songs.forEach((s, k) => (sync.songs[s.id] = sh[i + k]));
+        if (i === 0) { delS.forEach((id) => delete sync.songs[id]); delF.forEach((id) => delete sync.folders[id]); }
       }
-      if (changedS.length) {
-        const hashes = changedS.map(songHash);
-        const { error } = await sb.from('cifra_songs').upsert(changedS.map((s) => ({ user_id: user.id, id: s.id, folder_id: s.folderId || null, title: s.title || '', artist: s.artist || '', data: s, updated_at: s.updatedAt || Date.now() })), { onConflict: 'user_id,id' });
-        if (error) throw error;
-        changedS.forEach((s, i) => (sync.songs[s.id] = hashes[i]));
-      }
-      if (delS.length) { const { error } = await sb.from('cifra_songs').delete().in('id', delS); if (error) throw error; delS.forEach((id) => delete sync.songs[id]); }
-      if (delF.length) { const { error } = await sb.from('cifra_folders').delete().in('id', delF); if (error) throw error; delF.forEach((id) => delete sync.folders[id]); }
       C.saveLocalOnly();
       setStatus('synced');
       clearTimeout(retryT);
     } catch (e) {
       console.warn('Falha ao sincronizar', e);
-      setStatus('offline');
+      setStatus(e.status === 401 ? 'expired' : 'offline');
       clearTimeout(retryT);
-      retryT = setTimeout(push, 15000);
+      if (e.status !== 401) retryT = setTimeout(push, 15000);
     } finally {
       pushing = false;
       if (again) { again = false; push(); }
@@ -156,48 +179,27 @@ window.Cifra = window.Cifra || {};
   Cloud.flush = flush;
   window.addEventListener('online', () => user && push());
 
-  // ---------- tempo real (outros aparelhos) ----------
-  Cloud.subscribe = function () {
-    if (!sb || !user || channel) return;
-    channel = sb.channel('cifras-' + user.id)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cifra_songs', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('song', p))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cifra_folders', filter: `user_id=eq.${user.id}` }, (p) => applyRemote('folder', p))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'cifra_songs' }, (p) => applyRemote('song', p))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'cifra_folders' }, (p) => applyRemote('folder', p))
-      .subscribe();
-  };
-
-  function applyRemote(type, p) {
+  // ---------- busca alterações de outros aparelhos ----------
+  async function poll() {
+    if (!user || document.hidden || pushing) return;
     const db = C.db();
     const sync = syncState(db);
-    if (p.eventType === 'DELETE') {
-      const id = p.old && p.old.id;
-      if (!id) return;
-      if (type === 'song') { const i = db.songs.findIndex((s) => s.id === id); if (i < 0) return; db.songs.splice(i, 1); delete sync.songs[id]; }
-      else { const i = db.folders.findIndex((f) => f.id === id); if (i < 0) return; db.folders.splice(i, 1); delete sync.folders[id]; }
+    try {
+      const d = await api('sync?since=' + (sync.rev || 0), { method: 'GET' });
+      let changed = [];
+      d.folders.forEach((f) => { if (applyFolder(db, f)) changed.push({ type: 'folder', id: f.id, deleted: f.deleted }); });
+      d.songs.forEach((s) => { if (applySong(db, s, false)) changed.push({ type: 'song', id: s.id, deleted: s.deleted }); });
+      sync.rev = Math.max(sync.rev || 0, d.rev);
       C.saveLocalOnly();
-      Cloud.onRemote && Cloud.onRemote({ type, id, deleted: true });
-      return;
+      changed.forEach((ev) => Cloud.onRemote && Cloud.onRemote(ev));
+      if (Cloud.status === 'offline') setStatus('synced');
+    } catch (e) {
+      if (e.status === 401) setStatus('expired'); else setStatus('offline');
     }
-    const r = p.new;
-    if (type === 'song') {
-      const incoming = C.migrateSong(Object.assign({}, r.data, { id: r.id }));
-      const h = songHash(incoming);
-      const local = db.songs.find((s) => s.id === r.id);
-      if (local && songHash(local) === h) { sync.songs[r.id] = h; return; }
-      if (local && (local.updatedAt || 0) >= (r.updated_at || 0)) return;
-      if (local) { Object.keys(local).forEach((k) => delete local[k]); Object.assign(local, incoming); }
-      else db.songs.push(incoming);
-      sync.songs[r.id] = h;
-    } else {
-      const incoming = { id: r.id, name: r.name, parentId: r.parent_id || null, createdAt: r.created_at || 0 };
-      const h = folderHash(incoming);
-      const local = db.folders.find((f) => f.id === r.id);
-      if (local && folderHash(local) === h) { sync.folders[r.id] = h; return; }
-      if (local) Object.assign(local, incoming); else db.folders.push(incoming);
-      sync.folders[r.id] = h;
-    }
-    C.saveLocalOnly();
-    Cloud.onRemote && Cloud.onRemote({ type, id: r.id });
   }
+  Cloud.subscribe = function () {
+    if (pollT) return;
+    pollT = setInterval(poll, 8000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  };
 })(window.Cifra);
