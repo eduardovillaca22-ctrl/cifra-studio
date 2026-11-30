@@ -1,0 +1,11 @@
+{
+  "name": "Cifra Studio",
+  "short_name": "Cifras",
+  "description": "Cifre músicas clicando na palavra.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1014",
+  "theme_color": "#0e1014",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

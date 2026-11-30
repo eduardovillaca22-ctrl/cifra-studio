@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1014">
+  <meta name="description" content="Cifre músicas clicando na palavra: acordes com diagrama, ritmo com play, tablatura, pastas e impressão.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <title>Cifra Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f5b942'/><text x='16' y='23' text-anchor='middle' font-size='18' font-family='Arial' font-weight='bold' fill='%231a1408'>♪</text></svg>">
+</head>
+<body>
+<div id="app">
+  <!-- ========== Biblioteca ========== -->
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="logo">♪</div>
+      <div><div class="brand-name">Cifra Studio</div><div class="brand-sub">suas cifras, organizadas</div></div>
+      <button class="icon-btn only-mobile" id="closeSidebar" title="Fechar">✕</button>
+    </div>
+    <div class="side-actions">
+      <button class="btn primary" id="btnNewSong">＋ Música</button>
+      <button class="btn" id="btnNewFolder">＋ Pasta</button>
+    </div>
+    <input class="search" id="search" placeholder="Buscar música, autor ou letra…">
+    <div id="tree" class="tree"></div>
+    <div class="account" id="account"></div>
+    <div class="side-foot">
+      <button class="btn ghost small" id="btnBackup" title="Baixar todas as cifras e pastas num arquivo">⬇ Backup</button>
+      <label class="btn ghost small" title="Restaurar backup ou importar músicas">⬆ Importar<input type="file" id="fileImport" accept=".json,.txt,.cho,.chordpro" hidden></label>
+      <span id="saveState" class="save-state">salvo</span>
+    </div>
+  </aside>
+
+  <!-- ========== Música ========== -->
+  <main id="main">
+    <div class="topbar only-mobile">
+      <button class="icon-btn" id="openSidebar">☰</button><span>Cifra Studio</span>
+    </div>
+    <div id="empty" class="empty hidden">
+      <div class="empty-icon">♪</div>
+      <h2>Nenhuma música aberta</h2>
+      <p>Crie uma música ou escolha uma na biblioteca.</p>
+      <button class="btn primary" id="btnEmptyNew">＋ Nova música</button>
+    </div>
+
+    <div id="songView" class="hidden">
+      <!-- Cabeçalho -->
+      <header class="song-head">
+        <div class="titles">
+          <input id="fTitle" class="title-input" placeholder="Nome da música" spellcheck="false">
+          <input id="fArtist" class="artist-input" placeholder="Autor / artista" spellcheck="false">
+          <div class="crumbs" id="crumbs"></div>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="btnStage" title="Esconde a edição e deixa só a cifra para tocar, com rolagem automática">🎤 Modo palco</button>
+          <button class="btn" id="btnPrint" title="Imprimir ou salvar em PDF">🖨 Imprimir</button>
+          <div class="dropdown">
+            <button class="btn primary" id="btnExport">⇩ Exportar</button>
+            <div class="menu" id="exportMenu">
+              <button data-exp="pdf">📄 PDF / Imprimir</button>
+              <button data-exp="doc">📝 Documento Word (.doc)</button>
+              <button data-exp="txt">🔤 Texto (.txt)</button>
+              <button data-exp="copy">📋 Copiar como texto</button>
+              <button data-exp="cho">🎼 ChordPro (.cho)</button>
+              <button data-exp="json">💾 Arquivo desta música (.json)</button>
+            </div>
+          </div>
+          <button class="icon-btn" id="btnDuplicate" title="Duplicar música">⧉</button>
+          <button class="icon-btn danger" id="btnDeleteSong" title="Excluir música">🗑</button>
+        </div>
+      </header>
+
+      <div class="meta-row">
+        <label class="field"><span>Instrumento</span>
+          <select id="fInstrument">
+            <option value="violao">Violão</option>
+            <option value="guitarra">Guitarra</option>
+            <option value="ukulele">Ukulele</option>
+            <option value="cavaco">Cavaquinho</option>
+            <option value="piano">Piano / Teclado</option>
+          </select>
+        </label>
+        <label class="field small"><span>Tom</span><input id="fKey" placeholder="ex: G" spellcheck="false"></label>
+        <label class="field" id="capoField"><span>Capotraste</span>
+          <select id="fCapo"></select>
+        </label>
+        <div class="field"><span>Transpor</span>
+          <div class="seg"><button class="btn small" id="trDown" title="Meio tom abaixo">−½</button><button class="btn small" id="trUp" title="Meio tom acima">+½</button></div>
+        </div>
+        <div class="capo-info" id="capoInfo"></div>
+      </div>
+
+      <div class="stage-top">
+      <!-- Acordes -->
+      <section class="panel" id="chordsPanel">
+        <div class="panel-head">
+          <h3>Acordes da música</h3>
+          <div class="add-chord">
+            <input id="addChordInput" placeholder="Digite um acorde (ex: F#m7, G/B, A7(9))" spellcheck="false">
+            <button class="btn small" id="addChordBtn">Gerar</button>
+          </div>
+        </div>
+        <div class="chord-strip" id="chordStrip"></div>
+      </section>
+
+      <!-- Ritmo -->
+      <section class="panel rhythm" id="rhythmPanel">
+        <div class="panel-head">
+          <h3>Ritmo</h3>
+          <div class="rhythm-controls">
+            <select id="rPreset" title="Ritmos prontos"></select>
+            <select id="rMeter" title="Compasso">
+              <option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option><option value="6/8">6/8</option>
+            </select>
+            <select id="rSub" title="Subdivisão">
+              <option value="1">Semínima</option><option value="2">Colcheia</option><option value="4">Semicolcheia</option>
+            </select>
+            <select id="rBars" title="Compassos por acorde">
+              <option value="1">1 compasso/acorde</option><option value="2">2 compassos/acorde</option><option value="4">4 compassos/acorde</option>
+            </select>
+          </div>
+        </div>
+        <div class="rhythm-body">
+          <button class="play-btn" id="btnPlay" title="Tocar a progressão (barra de espaço)"><span class="pi">▶</span></button>
+          <div class="rgrid-wrap">
+            <div class="rgrid" id="rGrid"></div>
+            <div class="rhint" id="rHint">Clique nas células para trocar: ↓ baixo · ↑ cima · ✕ abafado · B baixo (polegar) · A acorde · · pausa</div>
+          </div>
+          <div class="tempo">
+            <div class="bpm-box">
+              <button class="icon-btn" id="bpmDown">−</button>
+              <input id="fBpm" type="number" min="30" max="260">
+              <button class="icon-btn" id="bpmUp">＋</button>
+            </div>
+            <div class="bpm-label">BPM</div>
+            <div class="tempo-actions">
+              <button class="btn small" id="btnTap" title="Bata no ritmo para descobrir o BPM">Tap</button>
+              <button class="btn small toggle" id="btnMetro" title="Metrônomo">♩</button>
+            </div>
+            <input type="range" id="fVolume" min="0" max="1" step="0.05" value="0.8" title="Volume">
+          </div>
+        </div>
+        <div class="now-playing" id="nowPlaying"></div>
+      </section>
+      </div>
+
+      <!-- Cifra -->
+      <section class="sheet-wrap">
+        <div class="sheet-toolbar" id="sheetToolbar">
+          <div class="palette-label">Carimbo:</div>
+          <div class="palette" id="palette"></div>
+          <input id="paletteInput" class="palette-input" placeholder="+ acorde" spellcheck="false" title="Digite um acorde e Enter para usar como carimbo">
+          <div class="sheet-tools">
+            <button class="btn small toggle" id="btnSnap" title="Ao clicar no meio da palavra, o acorde vai para o início dela">Encaixar na palavra</button>
+            <select id="fontSize" title="Tamanho da letra"><option value="15">A−</option><option value="17" selected>A</option><option value="20">A＋</option><option value="24">A＋＋</option></select>
+          </div>
+        </div>
+        <div class="sheet-tip" id="sheetTip">
+          <button class="icon-btn" id="hideTip" title="Esconder dica" style="float:right;width:22px;height:22px;font-size:11px">✕</button>
+          <b>Como cifrar:</b> clique em qualquer letra para digitar o acorde em cima dela · ou escolha um acorde no <b>carimbo</b> e vá clicando nas palavras · arraste um acorde para mudar de lugar · <kbd>Tab</kbd> pula para a próxima palavra.
+        </div>
+        <div id="sheet" class="sheet"></div>
+        <div class="add-blocks">
+          <button class="btn" id="addLyrics">＋ Seção de letra</button>
+          <button class="btn" id="addTab">＋ Tablatura (dedilhado / solo)</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- Rolagem automática -->
+<div class="scroll-dock" id="scrollDock">
+  <div class="scroll-pop hidden" id="scrollPop">
+    <div class="scroll-opts">
+      <button class="scroll-opt" id="scrollSong"><b>🎵 Da música</b><small id="scrollSongInfo"></small></button>
+      <div class="scroll-opt">
+        <b>🎚 Personalizada</b>
+        <div class="scroll-slider"><button class="icon-btn" id="scrollSlower" title="Mais devagar">−</button><input type="range" class="js-speed" id="scrollRange" min="1" max="20" value="5"><button class="icon-btn" id="scrollFaster" title="Mais rápido">＋</button></div>
+        <button class="btn small primary" id="scrollCustomGo">Rolar</button>
+      </div>
+    </div>
+    <button class="btn small ghost" id="scrollSetup">⚙ Definir a rolagem desta música</button>
+  </div>
+  <button id="scrollMain" hidden></button>
+  <div class="scroll-bar" id="scrollBar"></div>
+</div>
+
+<!-- Login -->
+<div id="auth" class="auth hidden">
+  <div class="auth-card">
+    <div class="auth-brand"><div class="logo">♪</div><div><div class="brand-name">Cifra Studio</div><div class="brand-sub">suas cifras, organizadas</div></div></div>
+    <div class="seg-choice" id="authTabs"><button data-t="in" class="on">Entrar</button><button data-t="up">Criar conta</button></div>
+    <form id="authForm" autocomplete="on">
+      <label class="field auth-name hidden"><span>Seu nome</span><input id="authName" autocomplete="name"></label>
+      <label class="field"><span>E-mail</span><input id="authEmail" type="email" autocomplete="email" required></label>
+      <label class="field auth-pass"><span>Senha</span><input id="authPass" type="password" autocomplete="current-password" minlength="6"></label>
+      <div class="auth-msg" id="authMsg"></div>
+      <button class="btn primary auth-submit" id="authSubmit" type="submit">Entrar</button>
+    </form>
+    <div class="auth-links">
+      <a href="#" id="authForgot">Esqueci minha senha</a>
+      <a href="#" id="authLocal">Usar sem conta neste aparelho</a>
+    </div>
+  </div>
+</div>
+<div id="boot" class="boot"><div class="logo">♪</div></div>
+
+<!-- Popover de acorde -->
+<div id="popover" class="popover hidden">
+  <div class="pop-row">
+    <input id="popInput" placeholder="Acorde" spellcheck="false" autocomplete="off">
+    <button class="btn small primary" id="popOk">OK</button>
+  </div>
+  <div class="pop-preview" id="popPreview"></div>
+  <div class="pop-sugs" id="popSugs"></div>
+  <div class="pop-row foot">
+    <button class="btn small" id="popLeft" title="Mover para a esquerda">◀</button>
+    <button class="btn small" id="popRight" title="Mover para a direita">▶</button>
+    <button class="btn small danger" id="popDel">Remover</button>
+    <span class="pop-hint">Enter salva · Tab próxima palavra · Esc fecha</span>
+  </div>
+</div>
+<div id="ghost" class="ghost hidden"></div>
+
+<!-- Modal genérico -->
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+<div id="toast" class="toast"></div>
+<div id="print-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="js/chords.js"></script>
+<script src="js/diagrams.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/store.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/export.js"></script>
+<script src="js/print.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
