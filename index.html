@@ -20,35 +20,50 @@
     <div class="brand">
       <div class="logo">♪</div>
       <div><div class="brand-name">Cifra Studio</div><div class="brand-sub">suas cifras, organizadas</div></div>
-      <button class="icon-btn only-mobile" id="closeSidebar" title="Fechar">✕</button>
+      <button class="icon-btn only-mobile" id="closeSidebar" title="Fechar"><i data-ic="x"></i></button>
     </div>
-    <div class="side-actions">
-      <button class="btn primary" id="btnNewSong">＋ Música</button>
-      <button class="btn" id="btnNewFolder">＋ Pasta</button>
-    </div>
-    <input class="search" id="search" placeholder="Buscar música, autor ou letra…">
+    <div class="side-search"><i data-ic="search"></i><input id="search" placeholder="Buscar música, autor ou letra…" autocomplete="off"></div>
+    <nav class="side-nav" id="sideNav">
+      <button data-nav="all"><i data-ic="list"></i><span>Todas as músicas</span><em id="cntAll"></em></button>
+      <button data-nav="recent"><i data-ic="clock"></i><span>Recentes</span></button>
+      <button data-nav="fav"><i data-ic="star"></i><span>Favoritas</span><em id="cntFav"></em></button>
+    </nav>
+    <div class="side-section"><span>Pastas</span><button class="icon-btn" id="btnNewFolder" title="Nova pasta"><i data-ic="folder-plus"></i></button></div>
     <div id="tree" class="tree"></div>
+    <div class="side-new">
+      <button class="btn primary" id="btnNewSong"><i data-ic="plus"></i> Nova música</button>
+      <button class="btn" id="btnPaste" title="Cole uma cifra pronta (letra com acordes) e eu monto a música"><i data-ic="paste"></i> Colar cifra</button>
+    </div>
     <div class="account" id="account"></div>
     <div class="side-foot">
-      <button class="btn ghost small" id="btnBackup" title="Baixar todas as cifras e pastas num arquivo">⬇ Backup</button>
-      <label class="btn ghost small" title="Restaurar backup ou importar músicas">⬆ Importar<input type="file" id="fileImport" accept=".json,.txt,.cho,.chordpro" hidden></label>
-      <span id="saveState" class="save-state">salvo</span>
+      <button class="btn ghost small" id="btnBackup" title="Baixar todas as cifras e pastas num arquivo"><i data-ic="download"></i> Backup</button>
+      <label class="btn ghost small" title="Restaurar backup ou importar músicas"><i data-ic="upload"></i> Importar<input type="file" id="fileImport" accept=".json,.txt,.cho,.chordpro" hidden></label>
+      <span id="saveState" class="save-state"></span>
     </div>
   </aside>
 
   <!-- ========== Música ========== -->
   <main id="main">
     <div class="topbar only-mobile">
-      <button class="icon-btn" id="openSidebar" title="Biblioteca">☰</button>
+      <button class="icon-btn" id="openSidebar" title="Menu"><i data-ic="menu"></i></button>
+      <button class="icon-btn hidden" id="topBack" title="Voltar"><i data-ic="chev-left"></i></button>
       <div class="top-title"><b id="topTitle">Cifra Studio</b><small id="topArtist"></small></div>
-      <button class="btn small" id="btnEditMode">✏️ Editar</button>
+      <button class="btn small" id="btnEditMode">Editar</button>
     </div>
-    <div id="empty" class="empty hidden">
-      <div class="empty-icon">♪</div>
-      <h2>Nenhuma música aberta</h2>
-      <p>Crie uma música ou escolha uma na biblioteca.</p>
-      <button class="btn primary" id="btnEmptyNew">＋ Nova música</button>
-    </div>
+    <section id="libraryView" class="libview hidden">
+      <div class="lib-head">
+        <div class="lib-crumbs" id="libCrumbs"></div>
+        <div class="lib-title-row">
+          <h1 id="libTitle">Todas as músicas</h1>
+          <div class="lib-actions" id="libActions"></div>
+        </div>
+      </div>
+      <div class="lib-toolbar" id="libToolbar">
+        <div class="lib-filter"><i data-ic="search"></i><input id="libFilter" placeholder="Filtrar nesta lista" autocomplete="off"></div>
+        <label class="lib-sort"><i data-ic="sort"></i><select id="libSort"><option value="name">Nome</option><option value="artist">Artista</option><option value="recent">Editadas recentemente</option></select></label>
+      </div>
+      <div id="libBody"></div>
+    </section>
 
     <div id="songView" class="hidden">
       <!-- Cabeçalho -->
@@ -56,25 +71,27 @@
         <div class="titles">
           <input id="fTitle" class="title-input" placeholder="Nome da música" spellcheck="false">
           <input id="fArtist" class="artist-input" placeholder="Autor / artista" spellcheck="false">
+          <button class="back-link" id="backLink"><i data-ic="chev-left"></i><span id="backLabel">Biblioteca</span></button>
           <div class="crumbs" id="crumbs"></div>
           <div class="read-meta" id="readMeta"></div>
         </div>
         <div class="head-actions">
-          <button class="btn" id="btnStage" title="Esconde a edição e deixa só a cifra para tocar, com rolagem automática">🎤 Modo palco</button>
-          <button class="btn" id="btnPrint" title="Imprimir ou salvar em PDF">🖨 Imprimir</button>
+          <button class="icon-btn fav-btn" id="btnFav" title="Favoritar"><i data-ic="star"></i></button>
+          <button class="btn" id="btnStage" title="Esconde a edição e deixa só a cifra para tocar, com rolagem automática"><i data-ic="stage"></i> Modo palco</button>
+          <button class="btn" id="btnPrint" title="Imprimir ou salvar em PDF"><i data-ic="print"></i> Imprimir</button>
           <div class="dropdown">
-            <button class="btn primary" id="btnExport">⇩ Exportar</button>
+            <button class="btn primary" id="btnExport"><i data-ic="share"></i> Exportar</button>
             <div class="menu" id="exportMenu">
-              <button data-exp="pdf">📄 PDF / Imprimir</button>
-              <button data-exp="doc">📝 Documento Word (.doc)</button>
-              <button data-exp="txt">🔤 Texto (.txt)</button>
-              <button data-exp="copy">📋 Copiar como texto</button>
-              <button data-exp="cho">🎼 ChordPro (.cho)</button>
-              <button data-exp="json">💾 Arquivo desta música (.json)</button>
+              <button data-exp="pdf"><i data-ic="print"></i> PDF / Imprimir</button>
+              <button data-exp="doc"><i data-ic="file"></i> Documento Word (.doc)</button>
+              <button data-exp="txt"><i data-ic="text"></i> Texto (.txt)</button>
+              <button data-exp="copy"><i data-ic="copy"></i> Copiar como texto</button>
+              <button data-exp="cho"><i data-ic="music"></i> ChordPro (.cho)</button>
+              <button data-exp="json"><i data-ic="download"></i> Arquivo desta música (.json)</button>
             </div>
           </div>
-          <button class="icon-btn" id="btnDuplicate" title="Duplicar música">⧉</button>
-          <button class="icon-btn danger" id="btnDeleteSong" title="Excluir música">🗑</button>
+          <button class="icon-btn" id="btnDuplicate" title="Duplicar música"><i data-ic="copy"></i></button>
+          <button class="icon-btn danger" id="btnDeleteSong" title="Excluir música"><i data-ic="trash"></i></button>
         </div>
       </header>
 
@@ -196,11 +213,11 @@
 
 <!-- Barra inferior do celular (modo leitura) -->
 <nav class="mbar" id="mbar">
-  <button data-m="tom"><span class="mi">♯♭</span><small>Tom</small></button>
-  <button data-m="font"><span class="mi">Aa</span><small>Texto</small></button>
-  <button data-m="scroll"><span class="mi">⇣</span><small>Rolagem</small></button>
-  <button data-m="chords"><span class="mi">♫</span><small>Acordes</small></button>
-  <button data-m="more"><span class="mi">⋯</span><small>Mais</small></button>
+  <button data-m="tom"><span class="mi mi-txt">♯♭</span><small>Tom</small></button>
+  <button data-m="font"><span class="mi mi-txt">Aa</span><small>Texto</small></button>
+  <button data-m="scroll"><i data-ic="scroll" class="mi"></i><small>Rolagem</small></button>
+  <button data-m="chords"><i data-ic="grid" class="mi"></i><small>Acordes</small></button>
+  <button data-m="more"><i data-ic="more" class="mi"></i><small>Mais</small></button>
 </nav>
 <div class="msheet hidden" id="msheet"><div class="msheet-card" id="msheetCard"></div></div>
 
@@ -247,6 +264,7 @@
 <div id="print-root"></div>
 
 <script src="config.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/chords.js"></script>
 <script src="js/diagrams.js"></script>
 <script src="js/audio.js"></script>

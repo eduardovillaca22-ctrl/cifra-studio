@@ -43,11 +43,11 @@ window.Cifra = window.Cifra || {};
     head.appendChild(label);
     const acts = el('div', 'block-acts');
     extraBtns.forEach((x) => acts.appendChild(x));
-    const mk = (t, title, fn) => { const bt = el('button', '', t); bt.title = title; bt.onclick = fn; return bt; };
+    const mk = (t, title, fn) => { const bt = el('button', ''); bt.innerHTML = t; bt.title = title; bt.onclick = fn; return bt; };
     acts.appendChild(mk('↑', 'Subir', () => moveBlock(i, -1)));
     acts.appendChild(mk('↓', 'Descer', () => moveBlock(i, 1)));
-    acts.appendChild(mk('⧉', 'Duplicar', () => dupBlock(i)));
-    acts.appendChild(mk('🗑', 'Excluir', () => delBlock(i)));
+    acts.appendChild(mk(C.icon('copy'), 'Duplicar seção', () => dupBlock(i)));
+    acts.appendChild(mk(C.icon('trash'), 'Excluir seção', () => delBlock(i)));
     head.appendChild(acts);
     return head;
   }
@@ -62,7 +62,7 @@ window.Cifra = window.Cifra || {};
       done.onclick = () => applyEdit(b, wrap.querySelector('textarea').value);
       btns.push(done);
     } else {
-      const ed = el('button', '', '✏️ Editar letra');
+      const ed = el('button', ''); ed.innerHTML = C.icon('pencil') + ' Editar letra';
       ed.onclick = () => E.startEditing(b.id);
       btns.push(ed);
     }
