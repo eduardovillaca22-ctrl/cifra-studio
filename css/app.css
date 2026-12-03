@@ -1020,3 +1020,16 @@ body.reading .song-head.with-cover .title-input, body.reading .song-head.with-co
 .pr-cover-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pr-cover-opt .btn { padding: 4px 10px; font-size: 12px; }
 @media print { html, body { margin: 0 !important; padding: 0 !important; } }
+.pr-titlebox { justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #e3e3e3; padding-bottom: 8px; margin-bottom: 8px; }
+.pr-titletxt { min-width: 0; }
+.pr-cover { width: 64px; height: 64px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+.pr-nofoto { font-size: 12.5px; color: var(--muted); padding: 4px 2px; }
+
+/* cifra de outra pessoa (só leitura) */
+body.readonly-song #readTabs [data-rt="edit"], body.readonly-song #btnEditMode, body.readonly-song #btnDoneEdit { display: none !important; }
+body.readonly-song .song-cover { cursor: default; }
+.ro-badge { display: flex; gap: 10px; align-items: flex-start; font-family: Inter, system-ui, sans-serif; font-size: 13.5px; line-height: 1.45; color: var(--muted); background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.ro-badge .ic { color: var(--accent); flex: none; margin-top: 1px; }
+.ro-badge b { color: var(--text); font-weight: 600; }
+.ro-note { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 14px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+.ro-note .ic { color: var(--accent); flex: none; }

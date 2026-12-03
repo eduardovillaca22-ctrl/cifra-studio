@@ -112,6 +112,7 @@
   // ---------------------------------------------------------
   function change(kind) {
     if (!song) return;
+    if (song._readonly) { if (['chords', 'lyrics', 'blocks', 'extra', 'shapes', 'instrument', 'transpose'].includes(kind)) { renderChordStrip(); renderPalette(); } if (typeof renderReadExtras === 'function') renderReadExtras(); return; }
     song.updatedAt = Date.now();
     touchSong(song);
     $('#saveState').textContent = 'salvando…';
@@ -254,26 +255,47 @@
     ]);
   }
 
+  // ---------- autoria: só quem criou a música pode alterá-la ----------
+  const myId = () => (C.Cloud.user() ? C.Cloud.user().id : 'local');
+  const me = () => ({ id: myId(), name: C.Cloud.user() ? C.Cloud.displayName() : 'Você' });
+  const isOwner = (s) => !s || !s.owner || s.owner.id === myId();
+  const real = (s) => (s && db.songs.find((x) => x.id === s.id)) || s;
+  function syncClone(s) { if (song && song._readonly && song.id === s.id) { song.folderId = s.folderId; song.lists = s.lists; } }
+  function ensureOwners(fromLocal) {
+    let changed = false;
+    db.songs.forEach((s) => {
+      if (!s.owner || (fromLocal && s.owner.id === 'local')) { s.owner = me(); changed = true; }
+    });
+    if (changed) C.saveDB(true);
+  }
+  function readonlyToast() { toast('Esta cifra é de ' + ((song && song.owner && song.owner.name) || 'outra pessoa') + '. Só o autor pode alterar.'); }
+
   // ---------- ações de música ----------
   function toggleFav(s) {
+    s = real(s);
     if (!hasFavFolder()) { toast('A pasta Favoritas foi apagada. Use “Adicionar à pasta”.'); return; }
     if (isFav(s)) removeFromFolder(s, FAV_ID, true); else addToFolder(s, FAV_ID, true);
     if (song && song.id === s.id) renderFav();
     toast(isFav(s) ? 'Adicionada às Favoritas' : 'Removida das Favoritas');
   }
   function addToFolder(s, fid, quiet) {
+    s = real(s);
     if (inFolder(s, fid)) return;
     if (!s.folderId) s.folderId = fid; else s.lists = [...(s.lists || []), fid];
+    syncClone(s);
     s.updatedAt = Date.now(); C.saveDB(); renderTree(); if (!song) renderLibrary(); else renderCrumbs();
     if (!quiet) toast(`Adicionada em “${folderName(fid)}”`);
   }
   function removeFromFolder(s, fid, quiet) {
+    s = real(s);
     if (s.folderId === fid) { const rest = (s.lists || []); s.folderId = rest[0] || null; s.lists = rest.slice(1); }
     else s.lists = (s.lists || []).filter((x) => x !== fid);
+    syncClone(s);
     s.updatedAt = Date.now(); C.saveDB(); renderTree(); if (!song) renderLibrary(); else renderCrumbs();
     if (!quiet) toast(`Removida de “${folderName(fid)}”`);
   }
   async function addToFolderDialog(s) {
+    s = real(s);
     const opts = [];
     const walk = (pid, depth) => subfolders(pid).forEach((f) => { if (!inFolder(s, f.id)) opts.push({ label: '\u00a0\u00a0\u00a0'.repeat(depth) + f.name, value: f.id }); walk(f.id, depth + 1); });
     walk(null, 0);
@@ -283,13 +305,16 @@
   }
   function duplicateSong(s) {
     const copy = JSON.parse(JSON.stringify(s));
-    copy.id = C.uid(); copy.title = (s.title || 'Música') + ' (cópia)'; copy.createdAt = copy.updatedAt = Date.now(); copy.fav = false;
+    copy.id = C.uid(); copy.title = (s.title || 'Música') + ' (cópia)'; copy.createdAt = copy.updatedAt = Date.now(); copy.fav = false; copy.owner = me(); delete copy._readonly;
     copy.blocks.forEach((b) => (b.id = C.uid()));
     db.songs.push(copy); C.saveDB();
     return copy;
   }
   async function deleteSongDialog(s) {
-    if (!(await confirmBox(`Excluir “${s.title || 'Sem título'}”?`, 'A música será apagada permanentemente. Esta ação não pode ser desfeita.', 'Excluir música'))) return false;
+    s = real(s);
+    if (!isOwner(s)) {
+      if (!(await confirmBox(`Tirar “${s.title || 'Sem título'}” da sua biblioteca?`, 'A cifra continua existindo para o autor. Só some da sua lista.', 'Tirar da biblioteca'))) return false;
+    } else if (!(await confirmBox(`Excluir “${s.title || 'Sem título'}”?`, 'A música será apagada permanentemente. Esta ação não pode ser desfeita.', 'Excluir música'))) return false;
     const i = db.songs.findIndex((x) => x.id === s.id); if (i >= 0) db.songs.splice(i, 1);
     C.saveDB(true);
     toast('Música excluída');
@@ -302,15 +327,18 @@
       { icon: 'folder-plus', label: 'Adicionar à pasta…', action: () => addToFolderDialog(s) },
       ...(!song && db.folders.find((f) => f.id === libKey) && inFolder(s, libKey) ? [{ icon: 'x', label: `Remover de “${folderName(libKey)}”`, action: () => removeFromFolder(s, libKey) }] : []),
       { icon: 'folder-move', label: 'Mover para pasta', action: () => moveSongDialog(s) },
-      { icon: 'image', label: s.cover ? 'Trocar foto da música' : 'Colocar foto na música', action: () => songPhoto(s) },
-      ...(s.cover ? [{ icon: 'x', label: 'Remover foto da música', action: () => { delete s.cover; s.updatedAt = Date.now(); C.saveDB(); afterPhoto(); } }] : []),
-      { icon: 'copy', label: 'Duplicar', action: () => { duplicateSong(s); renderTree(); renderLibrary(); toast('Música duplicada'); } },
+      ...(isOwner(s) ? [
+        { icon: 'image', label: s.cover ? 'Trocar foto da música' : 'Colocar foto na música', action: () => songPhoto(s) },
+        ...(s.cover ? [{ icon: 'x', label: 'Remover foto da música', action: () => { delete s.cover; s.updatedAt = Date.now(); C.saveDB(); afterPhoto(); } }] : []),
+        { icon: 'copy', label: 'Duplicar', action: () => { duplicateSong(s); renderTree(); renderLibrary(); toast('Música duplicada'); } },
+      ] : []),
       '-',
-      { icon: 'trash', label: 'Excluir', danger: true, action: async () => { if (await deleteSongDialog(s)) { renderTree(); renderLibrary(); } } },
+      { icon: 'trash', label: isOwner(s) ? 'Excluir' : 'Tirar da minha biblioteca', danger: true, action: async () => { if (await deleteSongDialog(s)) { renderTree(); renderLibrary(); } } },
     ]);
   }
 
   async function moveSongDialog(s) {
+    s = real(s);
     const opts = [{ label: 'Sem pasta (só em “Todas as músicas”)', value: '__root' }];
     const walk = (pid, depth) => subfolders(pid).forEach((f) => { opts.push({ label: '   '.repeat(depth) + f.name + (s.folderId === f.id ? '  ✓' : ''), value: f.id }); walk(f.id, depth + 1); });
     walk(null, 0);
@@ -318,6 +346,7 @@
     const v = await choose(`Mover “${s.title || 'Sem título'}” para…`, opts);
     if (!v) return;
     s.folderId = v === '__root' ? null : v;
+    syncClone(s);
     s.updatedAt = Date.now();
     C.saveDB(); renderTree(); if (song) renderCrumbs(); else renderLibrary(); toast('Música movida');
   }
@@ -557,6 +586,7 @@
         if (!raw.trim()) { toast('Cole a cifra no campo grande'); return; }
         const r = textToBlocks(raw);
         const s = C.newSong(card.querySelector('#pFolder').value || null);
+        s.owner = me();
         s.title = card.querySelector('#pTitle').value.trim() || card.querySelector('#pTitle').placeholder.replace(/^ex: .*/, '') || 'Nova música';
         s.artist = card.querySelector('#pArtist').value.trim();
         s.key = card.querySelector('#pKey').value.trim();
@@ -577,6 +607,7 @@
   function createSong(folderId) {
     editMode = true;
     const s = C.newSong(folderId === undefined ? currentFolder : folderId);
+    s.owner = me();
     if (s.folderId) db.settings.openFolders[s.folderId] = true;
     openSong(s.id);
     setTimeout(() => { const t = $('#fTitle'); t.focus(); t.select(); }, 30);
@@ -591,7 +622,10 @@
     if (!song) returnKey = libKey;
     const target = db.songs.find((s) => s.id === id) || null;
     if (!target) { showLibrary(['all', 'recent', 'fav'].includes(prevKey) || db.folders.find((f) => f.id === prevKey) ? prevKey : 'all'); return; }
-    song = target;
+    touchSong(target);
+    if (isOwner(target)) song = target;
+    else { song = JSON.parse(JSON.stringify(target)); song._readonly = true; editMode = false; }
+    document.body.classList.toggle('readonly-song', !!song._readonly);
     db.settings.lastSong = song.id;
     touchSong(song);
     C.saveDB();
@@ -636,7 +670,7 @@
     $('#crumbs').innerHTML = `${IC('folder')}<span>${p.length ? p.map(esc).join(' › ') : 'Sem pasta'}</span> · <a href="#" id="crumbMove">mover</a>`;
     $('#crumbMove').onclick = (e) => { e.preventDefault(); moveSongDialog(song); };
   }
-  function renderFav() { const b = $('#btnFav'); if (!b || !song) return; b.classList.toggle('hidden', !hasFavFolder()); b.classList.toggle('on', isFav(song)); b.title = isFav(song) ? 'Tirar das Favoritas' : 'Adicionar às Favoritas'; }
+  function renderFav() { const b = $('#btnFav'); if (!b || !song) return; const rs = real(song); b.classList.toggle('hidden', !hasFavFolder()); b.classList.toggle('on', isFav(rs)); b.title = isFav(rs) ? 'Tirar das Favoritas' : 'Adicionar às Favoritas'; }
   function renderTopbar() {
     const inSong = !!song;
     $('#openSidebar').classList.toggle('hidden', inSong);
@@ -945,7 +979,7 @@
 
   function togglePlay() {
     if (C.isPlaying()) { C.stop(); stopUI(); return; }
-    touchSong(song); C.saveDB();
+    touchSong(real(song)); C.saveDB();
     const chords = progression().filter((c) => C.parseChord(c));
     if (!chords.length) { toast('Coloque acordes na letra (ou adicione no topo) para tocar'); return; }
     const r = song.rhythm;
@@ -1038,7 +1072,6 @@
   const printCtx = () => ({
     chords: songChords().filter((c) => C.parseChord(c)),
     diagramFor: (n, w, color, accent, ink) => diagramFor(n, w, color, accent, ink),
-    pickCover: async () => { const d = await pickImage(); if (!d) return false; song.cover = d; song.updatedAt = Date.now(); C.saveDB(); renderSongCover(); return true; },
   });
   async function doExport(kind) {
     $('#exportMenu').classList.remove('open');
@@ -1240,7 +1273,7 @@
     $('#topBack').onclick = () => showLibrary(backKey());
     $('#btnFav').onclick = () => toggleFav(song);
     $('#btnDoneEdit').onclick = () => setEditMode(false);
-    $('#songCover').onclick = (e) => songPhoto(song, e.currentTarget);
+    $('#songCover').onclick = (e) => { if (song._readonly) return; songPhoto(song, e.currentTarget); };
     $('#btnBackup').onclick = backup;
     $('#fileImport').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
     $('#openSidebar').onclick = () => $('#sidebar').classList.add('open');
@@ -1739,6 +1772,7 @@
     db = C.loadDB();
     ensureLocalPresets();
     migrateOldFavs();
+    ensureOwners(false);
     startLibrary();
   }
 
@@ -1753,6 +1787,7 @@
       const e2 = $('#syncState'); if (e2) e2.textContent = '↻ baixando suas músicas…';
       await C.Cloud.pull(db);
       migrateOldFavs();
+      ensureOwners(true);
       const local = C.peekLocal(C.LOCAL_KEY);
       if (local && local.songs && local.songs.length && !(local.settings && local.settings.migrated)) {
         const n = local.songs.length;
@@ -1830,7 +1865,7 @@
     }
     renderScrollBar();
   }
-  function setEditMode(on) { editMode = on; applyMode(); $('#main').scrollTop = 0; if (on) toast('Modo edição: toque numa letra para colocar o acorde'); }
+  function setEditMode(on) { if (on && song && song._readonly) { readonlyToast(); return; } editMode = on; applyMode(); $('#main').scrollTop = 0; if (on) toast('Modo edição: toque numa letra para colocar o acorde'); }
 
   function renderReadMeta() {
     if (!song) { $('#topTitle').textContent = 'Cifra Studio'; $('#topArtist').textContent = ''; return; }
@@ -1870,14 +1905,14 @@
         <div class="ms-row"><span>Instrumento</span><select id="msInst">${Object.entries(C.INSTRUMENTS).map(([k, v]) => `<option value="${k}" ${song.instrument === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>`;
     } else if (kind === 'more') {
       h = `<h4>${esc(song.title || 'Música')}</h4><div class="ms-list">
-        <button data-x="edit">${C.icon('pencil')}Editar cifra</button>
+        ${song._readonly ? `<div class="ro-note">${C.icon('lock')}Cifra de ${esc((song.owner && song.owner.name) || 'outra pessoa')}: você pode tocar, imprimir e salvar em PDF.</div>` : `<button data-x="edit">${C.icon('pencil')}Editar cifra</button>`}
         <button data-x="print">${C.icon('print')}Imprimir / salvar PDF</button>
         <button data-x="copy">${C.icon('copy')}Copiar como texto</button>
         <button data-x="doc">${C.icon('file')}Baixar documento Word</button>
         <button data-x="move">${C.icon('folder-move')}Mover para pasta</button>
-        <button data-x="photo">${C.icon('image')}${song.cover ? 'Trocar foto da música' : 'Colocar foto na música'}</button>
-        <button data-x="dup">${C.icon('copy')}Duplicar</button>
-        <button data-x="del" class="danger">${C.icon('trash')}Excluir música</button>
+        ${song._readonly ? '' : `<button data-x="photo">${C.icon('image')}${song.cover ? 'Trocar foto da música' : 'Colocar foto na música'}</button>
+        <button data-x="dup">${C.icon('copy')}Duplicar</button>`}
+        <button data-x="del" class="danger">${C.icon('trash')}${song._readonly ? 'Tirar da minha biblioteca' : 'Excluir música'}</button>
       </div>`;
     }
     card.innerHTML = h;
@@ -1952,6 +1987,7 @@
       else info += `<div>Tom: <b>${esc(song.key)}</b></div>`;
     }
     if (!keys && song.capo) info += `<div>Capotraste: <b>${song.capo}ª casa</b></div>`;
+    if (song._readonly) info = `<div class="ro-badge">${C.icon('lock')}<span>Cifra de <b>${esc((song.owner && song.owner.name) || 'outra pessoa')}</b>. Você pode tocar, mudar o tom só para você, imprimir e salvar em PDF.</span></div>` + info;
     $('#readInfo').innerHTML = info;
     // ritmo em setas
     const r = song.rhythm;

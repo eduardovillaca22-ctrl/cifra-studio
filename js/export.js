@@ -173,7 +173,7 @@ window.Cifra = window.Cifra || {};
     const cls = ['pr', bw ? 'bw' : '', o.cols === 2 ? 'cols2' : '', o.compact ? 'compact' : ''].join(' ');
     let h = `<div class="${cls}" style="--pr-size:${o.size}px"><div class="pr-head">`;
     const cover = o.cover && song.cover ? `<img class="pr-cover" src="${song.cover}" alt="">` : '';
-    h += `<div class="pr-titlebox">${cover}<div><h1 class="pr-title">${esc(song.title || 'Sem título')}</h1>${song.artist ? `<div class="pr-artist">${esc(song.artist)}</div>` : ''}</div></div>`;
+    h += `<div class="pr-titlebox"><div class="pr-titletxt"><h1 class="pr-title">${esc(song.title || 'Sem título')}</h1>${song.artist ? `<div class="pr-artist">${esc(song.artist)}</div>` : ''}</div>${cover}</div>`;
     if (o.meta) h += `<div class="pr-meta">${metaLines(song).map((m) => `<span>${esc(m)}</span>`).join('')}</div>`;
     const chords = ctx.chords;
     const piano = song.instrument === 'piano';
