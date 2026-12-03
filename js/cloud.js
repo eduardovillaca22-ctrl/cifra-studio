@@ -58,6 +58,7 @@ window.Cifra = window.Cifra || {};
   Cloud.signUp = async (email, password, name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'signup', email, password, name }) }); user = d.user; return { user, needsConfirm: false }; };
   Cloud.resetPassword = async () => { throw new Error('Troca de senha por e-mail ainda não está disponível.'); };
   Cloud.updatePassword = async (newPassword, currentPassword) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', newPassword, currentPassword }) }); user = d.user; };
+  Cloud.updateAvatar = async (avatar) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', avatar }) }); user = d.user; };
   Cloud.updateName = async (name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', name }) }); user = d.user; };
   Cloud.signOut = async () => { try { await flush(); } catch (e) { /* offline */ } clearInterval(pollT); pollT = null; await api('auth', { method: 'POST', body: JSON.stringify({ action: 'logout' }) }).catch(() => {}); user = null; };
   Cloud.onAuth = () => {};
@@ -66,7 +67,7 @@ window.Cifra = window.Cifra || {};
   // ---------- hash para saber o que mudou ----------
   function hash(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + str.length; }
   const songHash = (s) => hash(JSON.stringify(s));
-  const folderRec = (f) => ({ id: f.id, name: f.name, parentId: f.parentId || null, createdAt: f.createdAt || 0 });
+  const folderRec = (f) => Object.assign({ id: f.id, name: f.name, parentId: f.parentId || null, createdAt: f.createdAt || 0 }, f.image ? { image: f.image } : {});
   const folderHash = (f) => hash(JSON.stringify(folderRec(f)));
   function syncState(db) { if (!db.sync || !db.sync.songs) db.sync = { songs: {}, folders: {}, rev: 0 }; return db.sync; }
 
@@ -102,11 +103,11 @@ window.Cifra = window.Cifra || {};
       return true;
     }
     if (!local && sync.folders[r.id] !== undefined) return false; // apagada neste aparelho, exclusão ainda vai ser enviada
-    const incoming = { id: r.id, name: r.name, parentId: r.parentId || null, createdAt: r.createdAt || 0 };
+    const incoming = Object.assign({ id: r.id, name: r.name, parentId: r.parentId || null, createdAt: r.createdAt || 0 }, r.image ? { image: r.image } : {});
     const h = folderHash(incoming);
     if (local && folderHash(local) === h) { sync.folders[r.id] = h; return false; }
     if (local && sync.folders[r.id] !== undefined && folderHash(local) !== sync.folders[r.id]) return false; // renomeada aqui, ainda não enviada
-    if (local) Object.assign(local, incoming); else db.folders.push(incoming);
+    if (local) { delete local.image; Object.assign(local, incoming); } else db.folders.push(incoming);
     sync.folders[r.id] = h;
     return true;
   }

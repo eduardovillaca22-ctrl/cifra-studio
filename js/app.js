@@ -247,6 +247,8 @@
       { icon: 'folder-plus', label: 'Nova subpasta', action: () => newFolderDialog(f.id) },
       '-',
       { icon: 'pencil', label: 'Renomear', action: () => renameFolder(f) },
+      { icon: 'image', label: f.image ? 'Trocar foto da pasta' : 'Colocar foto na pasta', action: () => folderPhoto(f) },
+      ...(f.image ? [{ icon: 'x', label: 'Remover foto da pasta', action: () => folderPhoto(f, true) }] : []),
       { icon: 'folder-move', label: 'Mover pasta', action: () => moveFolderDialog(f) },
       { icon: 'trash', label: 'Excluir pasta', danger: true, action: () => deleteFolderDialog(f) },
     ]);
@@ -300,6 +302,8 @@
       { icon: 'folder-plus', label: 'Adicionar à pasta…', action: () => addToFolderDialog(s) },
       ...(!song && db.folders.find((f) => f.id === libKey) && inFolder(s, libKey) ? [{ icon: 'x', label: `Remover de “${folderName(libKey)}”`, action: () => removeFromFolder(s, libKey) }] : []),
       { icon: 'folder-move', label: 'Mover para pasta', action: () => moveSongDialog(s) },
+      { icon: 'image', label: s.cover ? 'Trocar foto da música' : 'Colocar foto na música', action: () => songPhoto(s) },
+      ...(s.cover ? [{ icon: 'x', label: 'Remover foto da música', action: () => { delete s.cover; s.updatedAt = Date.now(); C.saveDB(); afterPhoto(); } }] : []),
       { icon: 'copy', label: 'Duplicar', action: () => { duplicateSong(s); renderTree(); renderLibrary(); toast('Música duplicada'); } },
       '-',
       { icon: 'trash', label: 'Excluir', danger: true, action: async () => { if (await deleteSongDialog(s)) { renderTree(); renderLibrary(); } } },
@@ -605,6 +609,7 @@
     $('#fBpm').value = song.bpm;
     renderCrumbs();
     renderFav();
+    renderSongCover();
     renderMeta();
     renderReadMeta();
     applyMode();
@@ -1231,6 +1236,7 @@
     $('#topBack').onclick = () => showLibrary(backKey());
     $('#btnFav').onclick = () => toggleFav(song);
     $('#btnDoneEdit').onclick = () => setEditMode(false);
+    $('#songCover').onclick = (e) => songPhoto(song, e.currentTarget);
     $('#btnBackup').onclick = backup;
     $('#fileImport').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
     $('#openSidebar').onclick = () => $('#sidebar').classList.add('open');
@@ -1605,7 +1611,8 @@
       return;
     }
     const name = C.Cloud.displayName();
-    a.innerHTML = `<div class="avatar">${esc(name.charAt(0).toUpperCase())}</div><div class="who"><b>${esc(name)}</b><small class="sync" id="syncState"></small></div><button class="icon-btn" id="accMenu" title="Minha conta">${C.icon('gear')}</button>`;
+    a.innerHTML = `<div class="avatar" id="sideAvatar"></div><div class="who"><b>${esc(name)}</b><small class="sync" id="syncState"></small></div><button class="icon-btn" id="accMenu" title="Minha conta">${C.icon('gear')}</button>`;
+    renderAvatar($('#sideAvatar'));
     $('#accMenu').onclick = accountDialog;
     renderSync();
   }
@@ -1620,6 +1627,7 @@
   function accountDialog() {
     const u = C.Cloud.user();
     openModal(`<h3>Minha conta</h3>
+      <div class="acc-photo"><div class="avatar big" id="accAvatar"></div><div><button class="btn small" id="accPhoto">${C.icon('image')} Trocar foto</button> ${u.avatar ? `<button class="btn small ghost" id="accPhotoDel">Remover</button>` : ''}</div></div>
       <label class="field" style="margin-bottom:10px"><span>Nome</span><input class="full" id="accName" value="${esc(C.Cloud.displayName())}"></label>
       <p style="margin:0 0 10px">E-mail: <b style="color:var(--text)">${esc(u.email)}</b></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><label class="field" style="flex:1;min-width:160px"><span>Senha atual</span><input class="full" id="accCur" type="password" placeholder="para trocar a senha" autocomplete="current-password"></label>
@@ -1627,6 +1635,13 @@
       <p style="margin-top:12px;font-size:12px">Suas músicas ficam salvas na nuvem e aparecem em qualquer aparelho em que você entrar com esta conta.</p>
       <div class="row"><button class="btn danger" id="accOut" style="margin-right:auto">Sair da conta</button><button class="btn" id="accCancel">Fechar</button><button class="btn primary" id="accSave">Salvar</button></div>`, (card) => {
       card.querySelector('#accCancel').onclick = closeModal;
+      renderAvatar(card.querySelector('#accAvatar'));
+      card.querySelector('#accPhoto').onclick = async () => {
+        const d = await pickImage(256); if (!d) return;
+        try { await C.Cloud.updateAvatar(d); renderAvatar(card.querySelector('#accAvatar')); renderAccount(); toast('Foto de perfil salva ✓'); } catch (e) { toast(C.Cloud.errorText(e)); }
+      };
+      const del = card.querySelector('#accPhotoDel');
+      if (del) del.onclick = async () => { try { await C.Cloud.updateAvatar(null); renderAvatar(card.querySelector('#accAvatar')); renderAccount(); del.remove(); toast('Foto removida'); } catch (e) { toast(C.Cloud.errorText(e)); } };
       card.querySelector('#accOut').onclick = async () => { closeModal(); await C.Cloud.signOut(); location.reload(); };
       card.querySelector('#accSave').onclick = async () => {
         try {
@@ -1852,6 +1867,7 @@
         <button data-x="copy">${C.icon('copy')}Copiar como texto</button>
         <button data-x="doc">${C.icon('file')}Baixar documento Word</button>
         <button data-x="move">${C.icon('folder-move')}Mover para pasta</button>
+        <button data-x="photo">${C.icon('image')}${song.cover ? 'Trocar foto da música' : 'Colocar foto na música'}</button>
         <button data-x="dup">${C.icon('copy')}Duplicar</button>
         <button data-x="del" class="danger">${C.icon('trash')}Excluir música</button>
       </div>`;
@@ -1877,6 +1893,7 @@
         else if (a === 'print') C.openPrintDialog(song, printCtx(), modalApi);
         else if (a === 'copy' || a === 'doc') doExport(a);
         else if (a === 'move') moveSongDialog(song);
+        else if (a === 'photo') songPhoto(song);
         else if (a === 'dup') $('#btnDuplicate').click();
         else if (a === 'del') $('#btnDeleteSong').click();
       }
@@ -1954,7 +1971,7 @@
     const u = C.Cloud.user();
     const theme = document.documentElement.dataset.theme;
     $('#msheetCard').innerHTML = `
-      ${u ? `<div class="ms-user"><div class="avatar">${esc(C.Cloud.displayName().charAt(0).toUpperCase())}</div><div><b>${esc(C.Cloud.displayName())}</b><small>${esc(u.email)}</small></div></div>` : `<div class="ms-user"><div class="avatar">${C.icon('user')}</div><div><b>Sem conta</b><small>As músicas ficam só neste aparelho</small></div></div>`}
+      ${u ? `<div class="ms-user"><div class="avatar">${u.avatar ? imgTag(u.avatar) : esc(C.Cloud.displayName().charAt(0).toUpperCase())}</div><div><b>${esc(C.Cloud.displayName())}</b><small>${esc(u.email)}</small></div></div>` : `<div class="ms-user"><div class="avatar">${C.icon('user')}</div><div><b>Sem conta</b><small>As músicas ficam só neste aparelho</small></div></div>`}
       <div class="ms-row"><span>Tema</span><div class="seg-choice" style="width:180px"><button data-x="th-dark" class="${theme !== 'light' ? 'on' : ''}">☾ Escuro</button><button data-x="th-light" class="${theme === 'light' ? 'on' : ''}">☀ Claro</button></div></div>
       <div class="ms-list">
         ${u ? `<button data-x="account">${C.icon('gear')}Minha conta (nome e senha)</button>` : (C.Cloud.configured ? `<button data-x="login">${C.icon('user')}Entrar ou criar conta</button>` : '')}
@@ -2000,14 +2017,15 @@
   function mSongRows(list, numbered) {
     if (!list.length) return '';
     return `<div class="m-songs">${list.map((s, i) => `<div class="m-srow" data-sid="${s.id}">
-      <div class="m-thumb">${C.icon('music')}</div>
+      <div class="m-thumb">${s.cover ? imgTag(s.cover) : C.icon('music')}</div>
       ${numbered ? `<span class="m-num">${i + 1}</span>` : ''}
       <div class="m-main"><b>${esc(s.title || 'Sem título')}</b><small>${esc([s.artist, s.key].filter(Boolean).join(' • ') || ' ')}</small></div>
       <button class="m-more" data-more="${s.id}">${C.icon('more-v')}</button></div>`).join('')}</div>`;
   }
   function mListCard(key, name, icon, count, isFolder) {
+    const f = isFolder ? db.folders.find((x) => x.id === key) : null;
     return `<div class="m-lcard" data-key="${key}">
-      <div class="m-tile">${C.icon(icon)}</div>
+      <div class="m-tile ${f && f.image ? 'has-img' : ''}">${f && f.image ? imgTag(f.image) : C.icon(icon)}</div>
       <div class="m-main"><b>${esc(name)}</b><small>${count} música${count === 1 ? '' : 's'}</small></div>
       ${isFolder ? `<button class="m-more" data-fmore="${key}">${C.icon('more-v')}</button>` : ''}</div>`;
   }
@@ -2071,7 +2089,7 @@
           <button class="icon-btn" data-h="filter" title="Filtrar">${C.icon('search')}</button>
           ${libKey !== 'recent' ? `<button class="icon-btn" data-h="add" title="Adicionar">${C.icon('plus')}</button>` : ''}
           ${folder ? `<button class="icon-btn" data-h="fmenu" title="Opções">${C.icon('more-v')}</button>` : ''}</div>
-        <div class="m-hero-tile">${C.icon(icon)}</div>
+        <div class="m-hero-tile ${folder && folder.image ? 'has-img' : ''}">${folder && folder.image ? imgTag(folder.image) : C.icon(icon)}</div>
         <h1>${esc(name)}</h1>
         <p>${list.length} música${list.length === 1 ? '' : 's'}${subs.length ? ` · ${subs.length} pasta${subs.length === 1 ? '' : 's'}` : ''}</p></div>`;
       h += `<div class="m-sheet-body">`;
@@ -2121,6 +2139,63 @@
     $('#chordsCollapse').onclick = () => { const hid = !document.body.classList.contains('hide-chords'); document.body.classList.toggle('hide-chords', hid); lsSet('cifra-hide-chords', hid ? '1' : '0'); };
     const re = () => { if (!song) renderLibrary(); };
     if (mq.addEventListener) mq.addEventListener('change', re); else mq.addListener(re);
+  }
+
+
+  // ---------------------------------------------------------
+  // Fotos: escolher, recortar quadrado e reduzir (JPEG pequeno)
+  // ---------------------------------------------------------
+  function pickImage(size = 360) {
+    return new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return resolve(null);
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const side = Math.min(img.width, img.height);
+          const c = document.createElement('canvas');
+          c.width = c.height = Math.min(size, side);
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); toast('Não consegui abrir essa imagem'); resolve(null); };
+        img.src = url;
+      };
+      inp.click();
+    });
+  }
+  const imgTag = (src, cls = '') => `<img class="${cls}" src="${src}" alt="">`;
+
+  async function songPhoto(s, anchor) {
+    const pick = async () => { const d = await pickImage(); if (!d) return; s.cover = d; s.updatedAt = Date.now(); C.saveDB(); afterPhoto(); toast('Foto da música salva ✓'); };
+    if (!s.cover || !anchor) return pick();
+    popMenu(anchor, [
+      { icon: 'pencil', label: 'Trocar foto', action: pick },
+      { icon: 'trash', label: 'Remover foto', danger: true, action: () => { delete s.cover; s.updatedAt = Date.now(); C.saveDB(); afterPhoto(); toast('Foto removida'); } },
+    ]);
+  }
+  async function folderPhoto(f, remove) {
+    if (remove) { delete f.image; C.saveDB(); afterPhoto(); toast('Foto removida'); return; }
+    const d = await pickImage(); if (!d) return;
+    f.image = d; C.saveDB(); afterPhoto(); toast('Foto da pasta salva ✓');
+  }
+  function afterPhoto() { renderTree(); if (song) renderSongCover(); else renderLibrary(); }
+  function renderSongCover() {
+    const b = $('#songCover'); if (!b || !song) return;
+    b.classList.toggle('hidden', !song.cover && document.body.classList.contains('reading'));
+    b.innerHTML = song.cover ? imgTag(song.cover) : C.icon('plus') + '<small>Foto</small>';
+    b.classList.toggle('empty', !song.cover);
+    document.querySelector('.song-head').classList.toggle('with-cover', !b.classList.contains('hidden'));
+  }
+  function renderAvatar(el, size) {
+    const u = C.Cloud.user();
+    if (u && u.avatar) el.innerHTML = imgTag(u.avatar);
+    else el.textContent = (C.Cloud.displayName() || '?').charAt(0).toUpperCase();
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

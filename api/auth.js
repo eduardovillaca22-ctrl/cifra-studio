@@ -1,5 +1,5 @@
 /* /api/auth — criar conta, entrar, sair, ver e atualizar a conta */
-import { sql, ensureSchema, ensurePresets, hashPassword, checkPassword, setSession, clearSession, sessionUser, send, readBody, publicUser } from '../lib/server.js';
+import { sql, ensureSchema, ensurePresets, hashPassword, checkPassword, setSession, clearSession, sessionUser, send, readBody, publicUser, okImg } from '../lib/server.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const uid = sessionUser(req);
       if (!uid) return send(res, 200, { ok: true, user: null });
-      const rows = await sql`select id, email, name from cifra_users where id = ${uid}`;
+      const rows = await sql`select id, email, name, avatar from cifra_users where id = ${uid}`;
       if (rows[0]) await ensurePresets(uid);
       return send(res, 200, { ok: true, user: rows[0] ? publicUser(rows[0]) : null });
     }
@@ -29,13 +29,13 @@ export default async function handler(req, res) {
         const name = String(b.name || '').trim().slice(0, 80) || email.split('@')[0];
         const exists = await sql`select 1 from cifra_users where email = ${email}`;
         if (exists.length) return send(res, 409, { error: 'already registered' });
-        const rows = await sql`insert into cifra_users (email, name, pass) values (${email}, ${name}, ${hashPassword(password)}) returning id, email, name`;
+        const rows = await sql`insert into cifra_users (email, name, pass) values (${email}, ${name}, ${hashPassword(password)}) returning id, email, name, avatar`;
         await ensurePresets(rows[0].id);
         setSession(res, rows[0].id);
         return send(res, 200, { ok: true, user: publicUser(rows[0]) });
       }
       case 'login': {
-        const rows = await sql`select id, email, name, pass from cifra_users where email = ${email}`;
+        const rows = await sql`select id, email, name, avatar, pass from cifra_users where email = ${email}`;
         if (!rows.length || !checkPassword(password, rows[0].pass)) { await wait(400); return send(res, 401, { error: 'invalid login credentials' }); }
         await ensurePresets(rows[0].id);
         setSession(res, rows[0].id);
@@ -55,7 +55,8 @@ export default async function handler(req, res) {
           await sql`update cifra_users set pass = ${hashPassword(String(b.newPassword))} where id = ${uid}`;
         }
         if (typeof b.name === 'string' && b.name.trim()) await sql`update cifra_users set name = ${b.name.trim().slice(0, 80)} where id = ${uid}`;
-        const u = await sql`select id, email, name from cifra_users where id = ${uid}`;
+        if ('avatar' in b) await sql`update cifra_users set avatar = ${okImg(b.avatar)} where id = ${uid}`;
+        const u = await sql`select id, email, name, avatar from cifra_users where id = ${uid}`;
         return send(res, 200, { ok: true, user: publicUser(u[0]) });
       }
       default:
