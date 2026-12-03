@@ -1033,3 +1033,10 @@ body.readonly-song .song-cover { cursor: default; }
 .ro-badge b { color: var(--text); font-weight: 600; }
 .ro-note { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 14px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
 .ro-note .ic { color: var(--accent); flex: none; }
+
+/* músicas públicas */
+.ro-badge.pub { flex-wrap: wrap; }
+.ro-badge.pub .btn { margin-left: 28px; }
+.ro-badge.mine .ic { color: #3ecf8e; }
+.pub-saved { color: #3ecf8e; display: grid; place-items: center; width: 32px; flex: none; }
+#visField select { min-width: 190px; }

@@ -58,6 +58,8 @@ window.Cifra = window.Cifra || {};
   Cloud.signUp = async (email, password, name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'signup', email, password, name }) }); user = d.user; return { user, needsConfirm: false }; };
   Cloud.resetPassword = async () => { throw new Error('Troca de senha por e-mail ainda não está disponível.'); };
   Cloud.updatePassword = async (newPassword, currentPassword) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', newPassword, currentPassword }) }); user = d.user; };
+  Cloud.publicList = async (q) => (await api('public?q=' + encodeURIComponent(q || ''), { method: 'GET' })).songs;
+  Cloud.publicGet = async (owner, id) => (await api('public?owner=' + encodeURIComponent(owner) + '&id=' + encodeURIComponent(id), { method: 'GET' })).song;
   Cloud.updateAvatar = async (avatar) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', avatar }) }); user = d.user; };
   Cloud.updateName = async (name) => { const d = await api('auth', { method: 'POST', body: JSON.stringify({ action: 'update', name }) }); user = d.user; };
   Cloud.signOut = async () => { try { await flush(); } catch (e) { /* offline */ } clearInterval(pollT); pollT = null; await api('auth', { method: 'POST', body: JSON.stringify({ action: 'logout' }) }).catch(() => {}); user = null; };

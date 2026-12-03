@@ -27,6 +27,7 @@
       <button data-nav="all"><i data-ic="home"></i><span>Início</span><em id="cntAll"></em></button>
       <button data-nav="lists"><i data-ic="list"></i><span>Pastas</span></button>
       <button data-nav="recent"><i data-ic="clock"></i><span>Recentes</span></button>
+      <button data-nav="public"><i data-ic="globe"></i><span>Músicas públicas</span></button>
     </nav>
     <div class="side-section"><span>Pastas</span><button class="icon-btn" id="btnNewFolder" title="Nova pasta"><i data-ic="folder-plus"></i></button></div>
     <div id="tree" class="tree"></div>
@@ -108,6 +109,9 @@
             <option value="cavaco">Cavaquinho</option>
             <option value="piano">Piano / Teclado</option>
           </select>
+        </label>
+        <label class="field" id="visField"><span>Quem pode ver</span>
+          <select id="fVisibility"><option value="private">🔒 Só eu (privada)</option><option value="public">🌐 Todos (pública)</option></select>
         </label>
         <label class="field small"><span>Tom</span><input id="fKey" placeholder="ex: G" spellcheck="false"></label>
         <label class="field" id="capoField"><span>Capotraste</span>

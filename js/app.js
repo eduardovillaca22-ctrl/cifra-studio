@@ -392,7 +392,7 @@
     if (key === 'fav') key = hasFavFolder() ? FAV_ID : 'all';
     if (key !== 'search') prevKey = key;
     libKey = key;
-    currentFolder = ['all', 'recent', 'fav', 'search', 'lists'].includes(key) ? null : key;
+    currentFolder = ['all', 'recent', 'fav', 'search', 'lists', 'public'].includes(key) ? null : key;
     song = null;
     db.settings.lastSong = null;
     if (key !== 'search') db.settings.lastView = key;
@@ -561,6 +561,7 @@
         <label class="field"><span>Autor / artista</span><input class="full" id="pArtist" placeholder="ex: Luiz Gonzaga"></label>
         <label class="field"><span>Tom (opcional)</span><input class="full" id="pKey" placeholder="ex: G"></label>
         <label class="field"><span>Pasta</span><select id="pFolder">${folderOpts.join('')}</select></label>
+        <label class="field"><span>Quem pode ver</span><select id="pVis"><option value="private">🔒 Só eu (privada)</option><option value="public" ${C.Cloud.user() ? '' : 'disabled'}>🌐 Todos (pública)${C.Cloud.user() ? '' : ' — precisa de conta'}</option></select></label>
       </div>
       <textarea class="paste-area" id="pText" spellcheck="false" placeholder="G              D/F#\nQuando a noite cai sobre a cidade\nEm                C\nEu lembro de você…"></textarea>
       <div class="paste-info" id="pInfo"></div>
@@ -590,6 +591,7 @@
         s.title = card.querySelector('#pTitle').value.trim() || card.querySelector('#pTitle').placeholder.replace(/^ex: .*/, '') || 'Nova música';
         s.artist = card.querySelector('#pArtist').value.trim();
         s.key = card.querySelector('#pKey').value.trim();
+        s.visibility = card.querySelector('#pVis').value === 'public' && C.Cloud.user() ? 'public' : 'private';
         s.blocks = r.blocks.length ? r.blocks : [{ id: C.uid(), type: 'lyrics', label: '', lines: [{ text: '', chords: [] }] }];
         s.updatedAt = Date.now();
         C.saveDB();
@@ -604,10 +606,20 @@
   // ---------------------------------------------------------
   // Abrir / criar músicas
   // ---------------------------------------------------------
-  function createSong(folderId) {
+  async function createSong(folderId) {
+    let vis = 'private';
+    if (C.Cloud.user()) {
+      const v = await choose('Quem pode ver esta música?', [
+        { label: '🔒 Só eu (privada)', value: 'private' },
+        { label: '🌐 Todos os usuários (pública)', value: 'public' },
+      ], 'Você pode mudar depois, ao editar a música.');
+      if (!v) return;
+      vis = v;
+    }
     editMode = true;
     const s = C.newSong(folderId === undefined ? currentFolder : folderId);
     s.owner = me();
+    s.visibility = vis;
     if (s.folderId) db.settings.openFolders[s.folderId] = true;
     openSong(s.id);
     setTimeout(() => { const t = $('#fTitle'); t.focus(); t.select(); }, 30);
@@ -623,8 +635,16 @@
     const target = db.songs.find((s) => s.id === id) || null;
     if (!target) { showLibrary(['all', 'recent', 'fav'].includes(prevKey) || db.folders.find((f) => f.id === prevKey) ? prevKey : 'all'); return; }
     touchSong(target);
-    if (isOwner(target)) song = target;
-    else { song = JSON.parse(JSON.stringify(target)); song._readonly = true; editMode = false; }
+    let view = target;
+    if (!isOwner(target)) { view = JSON.parse(JSON.stringify(target)); view._readonly = true; editMode = false; }
+    enterSong(view);
+    if (target.ref) refreshSaved(target);
+  }
+
+  function enterSong(obj) {
+    C.stop(); stopUI();
+    song = obj;
+    if (song._readonly) editMode = false;
     document.body.classList.toggle('readonly-song', !!song._readonly);
     db.settings.lastSong = song.id;
     touchSong(song);
@@ -638,6 +658,7 @@
     $('#fTitle').value = song.title;
     $('#fArtist').value = song.artist;
     $('#fKey').value = song.key || '';
+    $('#fVisibility').value = song.visibility === 'public' ? 'public' : 'private';
     $('#fInstrument').value = song.instrument;
     $('#fCapo').value = song.capo || 0;
     $('#fBpm').value = song.bpm;
@@ -660,12 +681,12 @@
 
   let returnKey = 'all';
   function backKey() {
-    if (['all', 'recent', 'fav', 'lists', 'search'].includes(returnKey) || db.folders.find((f) => f.id === returnKey)) return returnKey;
+    if (['all', 'recent', 'fav', 'lists', 'search', 'public'].includes(returnKey) || db.folders.find((f) => f.id === returnKey)) return returnKey;
     return song && song.folderId && db.folders.find((f) => f.id === song.folderId) ? song.folderId : 'all';
   }
   function renderCrumbs() {
     const k = backKey();
-    $('#backLabel').textContent = { all: 'Todas as músicas', recent: 'Recentes', fav: 'Favoritas', lists: 'Pastas', search: 'Busca' }[k] || folderName(k);
+    $('#backLabel').textContent = { all: 'Todas as músicas', recent: 'Recentes', fav: 'Favoritas', lists: 'Pastas', search: 'Busca', public: 'Músicas públicas' }[k] || folderName(k);
     const p = C.folderPath(song.folderId);
     $('#crumbs').innerHTML = `${IC('folder')}<span>${p.length ? p.map(esc).join(' › ') : 'Sem pasta'}</span> · <a href="#" id="crumbMove">mover</a>`;
     $('#crumbMove').onclick = (e) => { e.preventDefault(); moveSongDialog(song); };
@@ -696,7 +717,7 @@
     const strip = $('#chordStrip');
     strip.innerHTML = '';
     const list = songChords();
-    if (!list.length) { strip.appendChild(el('div', 'none', 'Os acordes que você colocar na letra aparecem aqui automaticamente, com o desenho de como tocar.')); return; }
+    if (!list.length) { strip.appendChild(el('div', 'none', song._readonly ? 'Esta cifra ainda não tem acordes.' : 'Os acordes que você colocar na letra aparecem aqui automaticamente, com o desenho de como tocar.')); return; }
     const inLyrics = new Set();
     song.blocks.forEach((b) => { if (b.type === 'lyrics') b.lines.forEach((l) => l.chords.forEach((c) => inLyrics.add(c.name))); });
     list.forEach((name) => {
@@ -1281,6 +1302,11 @@
 
     $('#fTitle').oninput = (e) => { song.title = e.target.value; change('title'); renderReadMeta(); };
     $('#fArtist').oninput = (e) => { song.artist = e.target.value; change('title'); renderReadMeta(); };
+    $('#fVisibility').onchange = (e) => {
+      if (e.target.value === 'public' && !C.Cloud.user()) { e.target.value = 'private'; toast('Entre com uma conta para publicar músicas'); return; }
+      song.visibility = e.target.value; change('visibility'); renderReadExtras();
+      toast(song.visibility === 'public' ? 'Pública: todos os usuários podem ver e tocar' : 'Privada: só você vê');
+    };
     $('#fKey').oninput = (e) => { song.key = e.target.value.trim(); change('key'); renderPalette(); renderMeta(); };
     $('#fInstrument').onchange = (e) => {
       const was = isKeys();
@@ -1909,7 +1935,7 @@
         <button data-x="print">${C.icon('print')}Imprimir / salvar PDF</button>
         <button data-x="copy">${C.icon('copy')}Copiar como texto</button>
         <button data-x="doc">${C.icon('file')}Baixar documento Word</button>
-        <button data-x="move">${C.icon('folder-move')}Mover para pasta</button>
+        ${song._public && !savedCopyOf(song._public) ? `<button data-x="savelib">${C.icon('plus')}Salvar na minha biblioteca</button>` : `<button data-x="move">${C.icon('folder-move')}Mover para pasta</button>`}
         ${song._readonly ? '' : `<button data-x="photo">${C.icon('image')}${song.cover ? 'Trocar foto da música' : 'Colocar foto na música'}</button>
         <button data-x="dup">${C.icon('copy')}Duplicar</button>`}
         <button data-x="del" class="danger">${C.icon('trash')}${song._readonly ? 'Tirar da minha biblioteca' : 'Excluir música'}</button>
@@ -1936,6 +1962,7 @@
         else if (a === 'print') C.openPrintDialog(song, printCtx(), modalApi);
         else if (a === 'copy' || a === 'doc') doExport(a);
         else if (a === 'move') moveSongDialog(song);
+        else if (a === 'savelib') saveToLibrary();
         else if (a === 'photo') songPhoto(song);
         else if (a === 'dup') $('#btnDuplicate').click();
         else if (a === 'del') $('#btnDeleteSong').click();
@@ -1987,7 +2014,10 @@
       else info += `<div>Tom: <b>${esc(song.key)}</b></div>`;
     }
     if (!keys && song.capo) info += `<div>Capotraste: <b>${song.capo}ª casa</b></div>`;
-    if (song._readonly) info = `<div class="ro-badge">${C.icon('lock')}<span>Cifra de <b>${esc((song.owner && song.owner.name) || 'outra pessoa')}</b>. Você pode tocar, mudar o tom só para você, imprimir e salvar em PDF.</span></div>` + info;
+    const ownerName = esc((song.owner && song.owner.name) || 'outra pessoa');
+    if (song._public && !savedCopyOf(song._public)) info = `<div class="ro-badge pub">${C.icon('globe')}<span>Música pública de <b>${ownerName}</b>. Você pode tocar, mudar o tom só para você, imprimir e salvar em PDF.</span><button class="btn small primary" id="saveToLib">${C.icon('plus')} Salvar na minha biblioteca</button></div>` + info;
+    else if (song._readonly) info = `<div class="ro-badge">${C.icon(song.ref ? 'globe' : 'lock')}<span>Cifra de <b>${ownerName}</b>${song.ref ? ' (pública, salva na sua biblioteca)' : ''}. Você pode tocar, mudar o tom só para você, imprimir e salvar em PDF.</span></div>` + info;
+    else if (song.visibility === 'public') info = `<div class="ro-badge mine">${C.icon('globe')}<span><b>Pública</b>: aparece para todos os usuários. Mude em Editar › Quem pode ver.</span></div>` + info;
     $('#readInfo').innerHTML = info;
     // ritmo em setas
     const r = song.rhythm;
@@ -2001,6 +2031,7 @@
     $('#readRhythm').style.setProperty('--rr-w', rrW + 'px');
     $('#readRhythm').innerHTML = `<div class="rr-head"><button id="rrPlay" title="Tocar o ritmo">${C.icon(C.isPlaying() ? 'stop-circle' : 'play-circle')}</button><b>[Ritmo]</b><em>${song.bpm} bpm</em></div><div class="rr-cells">${cells}</div>`;
     $('#rrPlay').onclick = togglePlay;
+    const sv = $('#saveToLib'); if (sv) sv.onclick = saveToLibrary;
   }
 
   function setReadTab(t) {
@@ -2077,6 +2108,22 @@
   function renderLibraryMobile() {
     const body = $('#libBody');
     const tabKey = libKey === 'all' ? 'home' : libKey === 'search' ? 'search' : 'lists';
+    if (libKey === 'public') {
+      document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === 'lists'));
+      let ph = `<div class="m-hero">
+        <div class="m-hero-acts"><button class="icon-btn" data-h="back" title="Voltar">${C.icon('arrow-left')}</button><span></span></div>
+        <div class="m-hero-tile">${C.icon('globe')}</div><h1>Músicas públicas</h1><p>Cifras que os usuários deixaram públicas</p></div>
+        <div class="m-sheet-body"><div class="m-search">${C.icon('search')}<input id="pubSearch" placeholder="Buscar nas músicas públicas" value="${esc(pubCache.q || '')}" autocomplete="off"></div>${publicSectionHTML(pubCache.q || '')}</div>`;
+      body.innerHTML = ph;
+      if (pubCache.q === null) loadPublic('', () => { if (libKey === 'public' && !song) renderLibraryMobile(); });
+      body.onclick = (e) => {
+        const r = e.target.closest('[data-pub]'); if (r) { const [o, i] = r.dataset.pub.split('|'); openPublicSong(o, i); return; }
+        if (e.target.closest('[data-h="back"]')) showLibrary('lists');
+      };
+      const ps = $('#pubSearch');
+      ps.oninput = () => { const q = ps.value.trim(); loadPublic(q, () => { if (libKey !== 'public' || song) return; const pos = ps.selectionStart; renderLibraryMobile(); const n = $('#pubSearch'); n.focus(); n.setSelectionRange(pos, pos); }); };
+      return;
+    }
     document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tabKey));
     let h = '';
     const isFolder = !['all', 'recent', 'fav', 'search', 'lists'].includes(libKey);
@@ -2087,7 +2134,10 @@
       h += mHeader('Pastas');
       h += `<div class="m-chips">${[['all', 'Tudo'], ['folders', 'Minhas pastas']].map(([k, l]) => `<button data-chip="${k}" class="${listChip === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       h += '<div class="m-lcards">';
-      if (listChip !== 'folders') h += mListCard('recent', 'Recentes', 'history', recentSongs().length);
+      if (listChip !== 'folders') {
+        h += mListCard('recent', 'Recentes', 'history', recentSongs().length);
+        h += `<div class="m-lcard" data-key="public"><div class="m-tile">${C.icon('globe')}</div><div class="m-main"><b>Músicas públicas</b><small>De todos os usuários</small></div></div>`;
+      }
       {
         subfolders(null).forEach((f) => { h += mListCard(f.id, f.name, folderIcon(f), folderSongCount(f.id), true); });
         h += `<div class="m-lcard m-new" data-new="folder"><div class="m-tile plain">${C.icon('plus')}</div><div class="m-main"><b>Nova pasta</b></div></div>`;
@@ -2119,7 +2169,12 @@
           h += `<div class="m-chips">${[['name', 'Ordem alfabética'], ['artist', 'Artista'], ['recent', 'Recentes']].map(([k, l]) => `<button data-sort="${k}" class="${$('#libSort').value === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
         }
         const list = songsForKey();
-        h += list.length ? mSongRows(list) : `<div class="lib-empty">${C.icon('search', 'le-ic')}<p>${libKey === 'search' ? 'Nada encontrado.' : 'Nenhuma música ainda.'}</p></div>`;
+        if (libKey === 'search') h += `<div class="m-sec">Na sua biblioteca</div>`;
+        h += list.length ? mSongRows(list) : `<div class="lib-empty">${C.icon('search', 'le-ic')}<p>${libKey === 'search' ? 'Nada na sua biblioteca.' : 'Nenhuma música ainda.'}</p></div>`;
+        if (libKey === 'search') {
+          h += `<div class="m-sec">Músicas públicas</div>` + publicSectionHTML(search);
+          if (pubCache.q !== search && !pubCache.loading) loadPublic(search, () => { if (libKey === 'search' && !song) { const i = $('#mSearch'); const pos = i ? i.selectionStart : null; renderLibraryMobile(); const n = $('#mSearch'); if (n && pos !== null && document.activeElement !== n) { n.focus(); n.setSelectionRange(pos, pos); } } });
+        }
       }
     } else {
       // pasta, recentes ou favoritas: cabeçalho grande
@@ -2152,6 +2207,7 @@
       const fmore = t.closest('[data-fmore]');
       if (fmore) { const f = db.folders.find((x) => x.id === fmore.dataset.fmore); if (f) folderMenu(f, fmore); return; }
       const row = t.closest('[data-sid]'); if (row) { openSong(row.dataset.sid); return; }
+      const pr = t.closest('[data-pub]'); if (pr) { const [o, i] = pr.dataset.pub.split('|'); openPublicSong(o, i); return; }
       const card = t.closest('[data-key]'); if (card) { mFilterOpen = false; $('#libFilter').value = ''; showLibrary(card.dataset.key); return; }
       if (t.closest('[data-new="folder"]')) { newFolderDialog(null); return; }
       const chip = t.closest('[data-chip]'); if (chip) { listChip = chip.dataset.chip; renderLibraryMobile(); return; }
@@ -2243,6 +2299,90 @@
     const u = C.Cloud.user();
     if (u && u.avatar) el.innerHTML = imgTag(u.avatar);
     else el.textContent = (C.Cloud.displayName() || '?').charAt(0).toUpperCase();
+  }
+
+
+  // ---------------------------------------------------------
+  // Músicas públicas (de todos os usuários)
+  // ---------------------------------------------------------
+  const savedCopyOf = (p) => p && db.songs.find((s) => s.ref && s.ref.owner === p.owner && s.ref.id === p.id);
+  let pubCache = { q: null, list: [], loading: false, error: '' };
+  let pubT = null;
+  function loadPublic(q, cb) {
+    if (!C.Cloud.user()) { pubCache = { q, list: [], loading: false, error: 'login' }; cb && cb(); return; }
+    clearTimeout(pubT);
+    pubCache.loading = true; pubCache.q = q;
+    pubT = setTimeout(async () => {
+      try { const list = await C.Cloud.publicList(q); if (pubCache.q === q) pubCache = { q, list, loading: false, error: '' }; }
+      catch (e) { pubCache = { q, list: [], loading: false, error: C.Cloud.errorText(e) }; }
+      cb && cb();
+    }, q ? 300 : 0);
+  }
+  function pubRows(list) {
+    return `<div class="m-songs">${list.map((p) => `<div class="m-srow" data-pub="${esc(p.owner)}|${esc(p.id)}">
+      <div class="m-thumb">${p.cover ? imgTag(p.cover) : C.icon('music')}</div>
+      <div class="m-main"><b>${esc(p.title)}</b><small>${esc([p.artist, p.key].filter(Boolean).join(' • '))}${p.artist || p.key ? ' · ' : ''}${p.mine ? 'sua' : 'por ' + esc(p.ownerName)}</small></div>
+      ${savedCopyOf(p) ? `<span class="pub-saved" title="Na sua biblioteca">${C.icon('check')}</span>` : ''}</div>`).join('')}</div>`;
+  }
+  function publicSectionHTML(q) {
+    if (!C.Cloud.user()) return '<div class="lib-empty"><p>Entre com uma conta para ver as músicas públicas de outros usuários.</p></div>';
+    if (pubCache.loading && pubCache.q === q && !pubCache.list.length) return '<div class="lib-empty"><p>Carregando músicas públicas…</p></div>';
+    if (pubCache.error) return `<div class="lib-empty"><p>${esc(pubCache.error)}</p></div>`;
+    if (!pubCache.list.length) return `<div class="lib-empty">${C.icon('globe', 'le-ic')}<p>${q ? 'Nenhuma música pública encontrada.' : 'Ainda não há músicas públicas. Torne uma música sua pública em Editar › Quem pode ver.'}</p></div>`;
+    return pubRows(pubCache.list);
+  }
+  async function openPublicSong(owner, id) {
+    if (owner === myId() && db.songs.find((s) => s.id === id)) return openSong(id);
+    const saved = savedCopyOf({ owner, id });
+    if (saved) return openSong(saved.id);
+    try {
+      const p = await C.Cloud.publicGet(owner, id);
+      if (!song) returnKey = libKey;
+      const obj = C.migrateSong(Object.assign({}, p.data, { id: p.id }));
+      obj.owner = { id: p.owner, name: p.ownerName };
+      obj._readonly = true; obj._public = { owner: p.owner, id: p.id, updatedAt: p.updatedAt };
+      delete obj.folderId; delete obj.lists; delete obj.lastUsedAt;
+      enterSong(obj);
+    } catch (e) { toast(e.status === 404 ? 'Esta música não está mais pública' : C.Cloud.errorText(e)); }
+  }
+  function saveToLibrary() {
+    if (!song || !song._public) return;
+    if (savedCopyOf(song._public)) { toast('Já está na sua biblioteca'); return; }
+    const copy = JSON.parse(JSON.stringify(song));
+    delete copy._readonly; delete copy._public;
+    copy.id = C.uid();
+    copy.ref = { owner: song._public.owner, id: song._public.id };
+    copy.owner = song.owner;
+    copy.visibility = 'private';
+    copy.folderId = null; copy.lists = [];
+    copy.updatedAt = song._public.updatedAt || Date.now();
+    copy.lastUsedAt = Date.now();
+    db.songs.push(C.migrateSong(copy));
+    C.saveDB();
+    renderTree(); renderReadExtras();
+    toast('Salva na sua biblioteca ✓ Ela acompanha as mudanças do autor.');
+  }
+  // cópia salva acompanha o autor; se ele deixar privada, sai da biblioteca
+  async function refreshSaved(local) {
+    if (!C.Cloud.user() || !local.ref) return;
+    try {
+      const p = await C.Cloud.publicGet(local.ref.owner, local.ref.id);
+      const name = p.ownerName;
+      if ((p.updatedAt || 0) <= (local.updatedAt || 0) && local.owner && local.owner.name === name) return;
+      const keep = { id: local.id, folderId: local.folderId, lists: local.lists, lastUsedAt: local.lastUsedAt, ref: local.ref };
+      Object.keys(local).forEach((k) => delete local[k]);
+      Object.assign(local, C.migrateSong(Object.assign({}, p.data)), keep, { owner: { id: p.owner, name }, visibility: 'private', updatedAt: p.updatedAt });
+      C.saveDB();
+      if (song && song.id === local.id) { const v = JSON.parse(JSON.stringify(local)); v._readonly = true; enterSong(v); toast('Atualizada com a versão mais nova do autor'); }
+    } catch (e) {
+      if (e.status !== 404) return;
+      const i = db.songs.findIndex((s) => s.id === local.id);
+      if (i >= 0) db.songs.splice(i, 1);
+      C.saveDB(true);
+      toast(`O autor deixou “${local.title || 'a música'}” privada. Ela saiu da sua biblioteca.`);
+      if (song && song.id === local.id) showLibrary(backKey());
+      else renderTree();
+    }
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -36,14 +36,16 @@ export default async function handler(req, res) {
     for (const s of songs) {
       if (!s || !s.id) continue;
       const updated = Number(s.updatedAt) || Date.now();
+      // só o autor publica: cópias salvas de músicas de outras pessoas nunca ficam públicas
+      const isPublic = s.visibility === 'public' && (!s.owner || s.owner.id === uid) && !s.ref;
       // vence a versão mais recente (se outro aparelho salvou depois, a dele fica)
-      await sql`insert into cifra_songs (user_id, id, folder_id, title, artist, data, updated_at, deleted, rev)
-        values (${uid}, ${String(s.id)}, ${s.folderId || null}, ${String(s.title || '').slice(0, 300)}, ${String(s.artist || '').slice(0, 300)}, ${JSON.stringify(s)}::jsonb, ${updated}, false, nextval('cifra_rev'))
-        on conflict (user_id, id) do update set folder_id = excluded.folder_id, title = excluded.title, artist = excluded.artist, data = excluded.data,
+      await sql`insert into cifra_songs (user_id, id, folder_id, title, artist, data, updated_at, is_public, deleted, rev)
+        values (${uid}, ${String(s.id)}, ${s.folderId || null}, ${String(s.title || '').slice(0, 300)}, ${String(s.artist || '').slice(0, 300)}, ${JSON.stringify(s)}::jsonb, ${updated}, ${isPublic}, false, nextval('cifra_rev'))
+        on conflict (user_id, id) do update set folder_id = excluded.folder_id, title = excluded.title, artist = excluded.artist, data = excluded.data, is_public = excluded.is_public,
           updated_at = excluded.updated_at, deleted = false, rev = nextval('cifra_rev')
         where cifra_songs.updated_at <= excluded.updated_at`;
     }
-    if (delSongs.length) await sql`update cifra_songs set deleted = true, data = '{}'::jsonb, rev = nextval('cifra_rev') where user_id = ${uid} and id = any(${delSongs}::text[])`;
+    if (delSongs.length) await sql`update cifra_songs set deleted = true, is_public = false, data = '{}'::jsonb, rev = nextval('cifra_rev') where user_id = ${uid} and id = any(${delSongs}::text[])`;
     if (delFolders.length) await sql`update cifra_folders set deleted = true, rev = nextval('cifra_rev') where user_id = ${uid} and id = any(${delFolders}::text[])`;
     return send(res, 200, { ok: true });
   } catch (e) {
