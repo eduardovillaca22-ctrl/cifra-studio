@@ -39,6 +39,17 @@ window.Cifra = window.Cifra || {};
     user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
     open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    'more-v': '<circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/>',
+    'arrow-left': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+    'pm-box': '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 7.5v5M9.5 10h5M9.5 16h5"/>',
+    'down-box': '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8.5 8.5L12 12l3.5-3.5M8.5 12.5L12 16l3.5-3.5"/>',
+    'play-circle': '<circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.6v6.8l5.3-3.4z" fill="currentColor"/>',
+    'stop-circle': '<circle cx="12" cy="12" r="8.5"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/>',
+    'text-box': '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 9V8h8v1M12 8v8.5M10 16.5h4"/>',
+    'opts': '<circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><path d="M16.5 13.5v6M13.5 16.5h6"/>',
+    'music-box': '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M10 15.5V8.5l5-1v6.5"/><circle cx="8.8" cy="15.6" r="1.4"/><circle cx="13.8" cy="14.1" r="1.4"/>',
+    'heart-file': '<path d="M14 20.5H8.5a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3V10"/><path d="M17.2 20.6s-3.7-2.2-3.7-4.6a1.9 1.9 0 0 1 3.7-.6 1.9 1.9 0 0 1 3.7.6c0 2.4-3.7 4.6-3.7 4.6z"/>',
+    'history': '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
     file: '<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>',
   };
   C.icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;

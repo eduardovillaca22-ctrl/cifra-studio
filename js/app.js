@@ -116,6 +116,7 @@
     $('#saveState').textContent = 'salvando…';
     C.saveDB();
     if (['chords', 'lyrics', 'blocks', 'extra', 'shapes', 'instrument', 'transpose'].includes(kind)) { renderChordStrip(); renderPalette(); }
+    if (['rhythm', 'bpm', 'key', 'capo', 'instrument'].includes(kind) && typeof renderReadExtras === 'function') renderReadExtras();
     if (['title', 'blocks', 'lyrics'].includes(kind)) renderTreeSoon();
   }
   C.onSaved = () => { $('#saveState').textContent = 'salvo ✓'; };
@@ -321,7 +322,7 @@
     if (typeof stopScroll === 'function') stopScroll();
     if (key !== 'search') prevKey = key;
     libKey = key;
-    currentFolder = ['all', 'recent', 'fav', 'search'].includes(key) ? null : key;
+    currentFolder = ['all', 'recent', 'fav', 'search', 'lists'].includes(key) ? null : key;
     song = null;
     db.settings.lastSong = null;
     if (key !== 'search') db.settings.lastView = key;
@@ -344,7 +345,7 @@
     if (libKey === 'search') {
       const g = search.toLowerCase();
       list = db.songs.filter((s) => (s.title + ' ' + s.artist + ' ' + s.blocks.map((b) => (b.lines || []).map((l) => l.text).join(' ')).join(' ')).toLowerCase().includes(g));
-    } else if (libKey === 'all') list = db.songs.slice();
+    } else if (libKey === 'all' || libKey === 'lists') list = db.songs.slice();
     else if (libKey === 'fav') list = db.songs.filter((s) => s.fav);
     else if (libKey === 'recent') { const ids = db.settings.recent || []; list = ids.map((id) => db.songs.find((s) => s.id === id)).filter(Boolean); }
     else list = db.songs.filter((s) => s.folderId === libKey);
@@ -360,6 +361,8 @@
 
   function renderLibrary() {
     if (song) return;
+    if (typeof mq !== 'undefined' && mq.matches) { renderLibraryMobile(); return; }
+    if (libKey === 'lists') libKey = 'all';
     const isFolder = !['all', 'recent', 'fav', 'search'].includes(libKey);
     const folder = isFolder ? db.folders.find((f) => f.id === libKey) : null;
     if (isFolder && !folder) { libKey = 'all'; return renderLibrary(); }
@@ -545,6 +548,7 @@
     stopUI();
     if (typeof stopScroll === 'function') stopScroll();
     closePopMenu();
+    if (!song) returnKey = libKey;
     const target = db.songs.find((s) => s.id === id) || null;
     if (!target) { showLibrary(['all', 'recent', 'fav'].includes(prevKey) || db.folders.find((f) => f.id === prevKey) ? prevKey : 'all'); return; }
     song = target;
@@ -569,6 +573,8 @@
     renderReadMeta();
     applyMode();
     renderTopbar();
+    renderReadExtras();
+    if (typeof setReadTab === 'function') setReadTab('cifra');
     renderChordStrip();
     renderRhythm();
     renderPalette();
@@ -577,10 +583,14 @@
     closeSidebarMobile();
   }
 
-  function backKey() { return song && song.folderId && db.folders.find((f) => f.id === song.folderId) ? song.folderId : (['recent', 'fav'].includes(prevKey) ? prevKey : 'all'); }
+  let returnKey = 'all';
+  function backKey() {
+    if (['all', 'recent', 'fav', 'lists', 'search'].includes(returnKey) || db.folders.find((f) => f.id === returnKey)) return returnKey;
+    return song && song.folderId && db.folders.find((f) => f.id === song.folderId) ? song.folderId : 'all';
+  }
   function renderCrumbs() {
     const k = backKey();
-    $('#backLabel').textContent = { all: 'Todas as músicas', recent: 'Recentes', fav: 'Favoritas' }[k] || folderName(k);
+    $('#backLabel').textContent = { all: 'Todas as músicas', recent: 'Recentes', fav: 'Favoritas', lists: 'Pastas', search: 'Busca' }[k] || folderName(k);
     const p = C.folderPath(song.folderId);
     $('#crumbs').innerHTML = `${IC('folder')}<span>${p.length ? p.map(esc).join(' › ') : 'Sem pasta'}</span> · <a href="#" id="crumbMove">mover</a>`;
     $('#crumbMove').onclick = (e) => { e.preventDefault(); moveSongDialog(song); };
@@ -598,7 +608,7 @@
     $('#capoField').style.display = keys ? 'none' : '';
     const info = $('#capoInfo');
     if (!keys && song.capo) {
-      const k = song.key && C.parseChord(song.key) ? ` · formas de ${esc(song.key)}, soa em <b>${esc(C.transposeChord(song.key, song.capo))}</b>` : '';
+      const k = song.key && C.parseChord(song.key) ? ` · formas de ${esc(song.key)}, soa em <b>${esc(niceTranspose(song.key, song.capo))}</b>` : '';
       info.innerHTML = `🎸 Capotraste na <b>${song.capo}ª casa</b>${k}`;
     } else info.innerHTML = '';
     $('#addTab').title = keys ? 'Tablatura é para instrumentos de corda (violão, guitarra, ukulele, cavaco)' : '';
@@ -884,6 +894,8 @@
   function stopUI() {
     $('#btnPlay').classList.remove('on');
     $('#btnPlay .pi').textContent = '▶';
+    if (typeof setPlayIcons === 'function') setPlayIcons(false);
+    document.querySelectorAll('.rr-cell.now').forEach((x) => x.classList.remove('now'));
     document.querySelectorAll('.rcell.now').forEach((x) => x.classList.remove('now'));
     document.querySelectorAll('.ccard.playing').forEach((x) => x.classList.remove('playing'));
     $('#nowPlaying').textContent = '';
@@ -898,6 +910,7 @@
     const { beats, sub } = meterInfo(r);
     $('#btnPlay').classList.add('on');
     $('#btnPlay .pi').textContent = '■';
+    setPlayIcons(true);
     $('#nowPlaying').textContent = 'Progressão: ' + chords.join(' → ');
     let lastChord = -1;
     C.playProgression({
@@ -907,6 +920,8 @@
       onStep: (ci, cell) => {
         document.querySelectorAll('.rcell.now').forEach((x) => x.classList.remove('now'));
         const c = $('#rGrid').children[cell]; c && c.classList.add('now');
+        document.querySelectorAll('.rr-cell.now').forEach((x) => x.classList.remove('now'));
+        const rc = document.querySelectorAll('#readRhythm .rr-cell')[cell]; rc && rc.classList.add('now');
         if (ci !== lastChord) {
           lastChord = ci;
           document.querySelectorAll('.ccard.playing').forEach((x) => x.classList.remove('playing'));
@@ -1087,10 +1102,10 @@
       song.instrument = e.target.value;
       if (was !== isKeys()) { const r = song.rhythm; r.pattern = r.pattern.map((s) => (isKeys() ? ({ D: 'BA', X: 'A' }[s] || s) : ({ BA: 'D' }[s] || s))); }
       C.stop(); stopUI();
-      change('instrument'); renderMeta(); renderRhythm(); C.Editor.render();
+      change('instrument'); renderMeta(); renderRhythm(); C.Editor.render(); renderReadExtras();
       toast(`Diagramas para ${C.INSTRUMENTS[song.instrument].name}`);
     };
-    $('#fCapo').onchange = (e) => { song.capo = +e.target.value; change('capo'); renderMeta(); restartIfPlaying(); };
+    $('#fCapo').onchange = (e) => { song.capo = +e.target.value; change('capo'); renderMeta(); renderReadExtras(); restartIfPlaying(); };
     const transpose = (d) => {
       const flats = song.key ? ['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm'].includes(C.transposeChord(song.key, d)) : undefined;
       const tr = (n) => C.transposeChord(n, d, flats);
@@ -1100,7 +1115,7 @@
       song.voicingIdx = {};
       if (song.key && C.parseChord(song.key)) { song.key = tr(song.key); $('#fKey').value = song.key; }
       if (stamp) stamp = tr(stamp);
-      C.Editor.render(); change('transpose'); renderMeta(); renderReadMeta();
+      C.Editor.render(); change('transpose'); renderMeta(); renderReadMeta(); renderReadExtras();
       toast(`Transposto ${d > 0 ? '+' : '−'}½ tom${song.key ? ' · tom: ' + song.key : ''}`);
     };
     C._transpose = transpose;
@@ -1133,7 +1148,7 @@
     };
     $('#rBars').onchange = (e) => { song.rhythm.barsPerChord = +e.target.value; change('rhythm'); restartIfPlaying(); };
     $('#btnPlay').onclick = togglePlay;
-    const setBpm = (v) => { song.bpm = Math.max(30, Math.min(260, Math.round(v) || 90)); $('#fBpm').value = song.bpm; change('bpm'); renderReadMeta(); };
+    const setBpm = (v) => { song.bpm = Math.max(30, Math.min(260, Math.round(v) || 90)); $('#fBpm').value = song.bpm; change('bpm'); renderReadMeta(); renderReadExtras(); };
     $('#fBpm').onchange = (e) => { setBpm(+e.target.value); restartIfPlaying(); };
     $('#bpmUp').onclick = () => { setBpm(song.bpm + 2); restartIfPlaying(); };
     $('#bpmDown').onclick = () => { setBpm(song.bpm - 2); restartIfPlaying(); };
@@ -1184,6 +1199,7 @@
     }));
     initScroll();
     initMobile();
+    initMobileNav();
   }
 
   // aplica preferências e abre a última música
@@ -1616,7 +1632,7 @@
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = t === 'light' ? '#ffffff' : '#0e1014';
   }
-  applyTheme(lsGet('cifra-theme', mq.matches ? 'light' : 'dark'));
+  applyTheme(lsGet('cifra-theme', 'dark'));
   document.documentElement.style.setProperty('--read-size', lsGet('cifra-read-size', '17') + 'px');
   document.body.classList.toggle('hide-chords', lsGet('cifra-hide-chords', '0') === '1');
 
@@ -1654,6 +1670,7 @@
   function openSheet(kind) {
     if (!song) return;
     if (kind === 'scroll') { closeSheet(); $('#scrollMain').click(); return; }
+    if (kind === 'play') { closeSheet(); togglePlay(); return; }
     const card = $('#msheetCard');
     let h = '';
     if (kind === 'tom') {
@@ -1721,6 +1738,236 @@
     $('#msheet').addEventListener('pointerdown', (e) => { if (e.target.id === 'msheet') closeSheet(); });
     const onChange = () => { applyMode(); setTimeout(C.Editor.fixAllOverlaps, 50); };
     if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
+  }
+
+
+  // ---------------------------------------------------------
+  // Celular: navegação inferior, telas de pastas e tela da música
+  // ---------------------------------------------------------
+  const STROKE_GLYPH = { D: '↓', U: '↑', X: '✕', B: 'B', A: 'A', BA: '↓', '-': '' };
+  function setPlayIcons(on) {
+    const b = document.querySelector('.mbar [data-m="play"]');
+    if (b) { b.querySelector('.ic, .mi') && (b.querySelector('svg').outerHTML = C.icon(on ? 'stop-circle' : 'play-circle', 'mi')); b.classList.toggle('on', on); }
+    const rp = $('#rrPlay'); if (rp) rp.innerHTML = C.icon(on ? 'stop-circle' : 'play-circle');
+  }
+
+  // nome do tom soando: Bb, Eb, Ab, Db com bemol; F# com sustenido
+  function niceTranspose(name, semis) {
+    const p = C.parseChord(name); if (!p) return name;
+    const pc = (p.root + semis) % 12;
+    return C.transposeChord(name, semis, [1, 3, 8, 10].includes(pc));
+  }
+  function renderReadExtras() {
+    if (!song) return;
+    // dropdown de instrumento
+    const sel = $('#readInst');
+    sel.innerHTML = Object.entries(C.INSTRUMENTS).map(([k, v]) => `<option value="${k}" ${song.instrument === k ? 'selected' : ''}>Acordes para ${v.name.toLowerCase().replace(' / teclado', '')}</option>`).join('');
+    // tom / capo
+    const keys = isKeys();
+    let info = '';
+    if (song.key) {
+      if (!keys && song.capo && C.parseChord(song.key)) info += `<div>Tom: <b>${esc(niceTranspose(song.key, song.capo))} (com forma de ${esc(song.key)})</b></div>`;
+      else info += `<div>Tom: <b>${esc(song.key)}</b></div>`;
+    }
+    if (!keys && song.capo) info += `<div>Capotraste: <b>${song.capo}ª casa</b></div>`;
+    $('#readInfo').innerHTML = info;
+    // ritmo em setas
+    const r = song.rhythm;
+    const { sub } = meterInfo(r);
+    const cells = r.pattern.map((st, i) => {
+      const beat = i % sub === 0;
+      const glyph = STROKE_GLYPH[st] || '';
+      return `<span class="rr-cell ${beat ? 'beat' : ''} ${st === 'X' ? 'x' : ''}"><i>${glyph}</i><small>${beat ? i / sub + 1 : '|'}</small></span>`;
+    }).join('');
+    const rrW = Math.max(16, Math.min(30, Math.floor((Math.min(window.innerWidth, 760) - 48) / Math.max(1, r.pattern.length))));
+    $('#readRhythm').style.setProperty('--rr-w', rrW + 'px');
+    $('#readRhythm').innerHTML = `<div class="rr-head"><button id="rrPlay" title="Tocar o ritmo">${C.icon(C.isPlaying() ? 'stop-circle' : 'play-circle')}</button><b>[Ritmo]</b><em>${song.bpm} bpm</em></div><div class="rr-cells">${cells}</div>`;
+    $('#rrPlay').onclick = togglePlay;
+  }
+
+  function setReadTab(t) {
+    if (t === 'edit') { setEditMode(true); return; }
+    document.body.classList.toggle('lyrics-only', t === 'letra');
+    document.querySelectorAll('#readTabs button').forEach((b) => b.classList.toggle('on', b.dataset.rt === t));
+    setTimeout(C.Editor.fixAllOverlaps, 20);
+  }
+
+  // ----- tela "Mais" (conta e configurações) -----
+  function openMoreSheet() {
+    const u = C.Cloud.user();
+    const theme = document.documentElement.dataset.theme;
+    $('#msheetCard').innerHTML = `
+      ${u ? `<div class="ms-user"><div class="avatar">${esc(C.Cloud.displayName().charAt(0).toUpperCase())}</div><div><b>${esc(C.Cloud.displayName())}</b><small>${esc(u.email)}</small></div></div>` : `<div class="ms-user"><div class="avatar">${C.icon('user')}</div><div><b>Sem conta</b><small>As músicas ficam só neste aparelho</small></div></div>`}
+      <div class="ms-row"><span>Tema</span><div class="seg-choice" style="width:180px"><button data-x="th-dark" class="${theme !== 'light' ? 'on' : ''}">☾ Escuro</button><button data-x="th-light" class="${theme === 'light' ? 'on' : ''}">☀ Claro</button></div></div>
+      <div class="ms-list">
+        ${u ? `<button data-x="account">${C.icon('gear')}Minha conta (nome e senha)</button>` : (C.Cloud.configured ? `<button data-x="login">${C.icon('user')}Entrar ou criar conta</button>` : '')}
+        <button data-x="backup">${C.icon('download')}Baixar backup das músicas</button>
+        <button data-x="import">${C.icon('upload')}Importar backup ou arquivo</button>
+        ${u ? `<button data-x="logout" class="danger">${C.icon('arrow-left')}Sair da conta</button>` : ''}
+      </div>`;
+    $('#msheet').classList.remove('hidden');
+    $('#msheetCard').onclick = async (e) => {
+      const x = e.target.closest('[data-x]'); if (!x) return;
+      const a = x.dataset.x;
+      if (a.startsWith('th-')) { const t = a.slice(3); applyTheme(t); lsSet('cifra-theme', t); $('#msheetCard').querySelectorAll('[data-x^="th-"]').forEach((b) => b.classList.toggle('on', b === x)); return; }
+      closeSheet();
+      if (a === 'account') accountDialog();
+      else if (a === 'login') { localStorage.removeItem('cifras-local-mode'); location.reload(); }
+      else if (a === 'backup') backup();
+      else if (a === 'import') $('#fileImport').click();
+      else if (a === 'logout') { await C.Cloud.signOut(); location.reload(); }
+    };
+  }
+
+  // ----- telas da biblioteca no celular -----
+  const SPECIAL = {
+    recent: { name: 'Recentes', icon: 'history' },
+    fav: { name: 'Favoritas', icon: 'heart-file' },
+    all: { name: 'Todas as músicas', icon: 'music-box' },
+  };
+  let listChip = 'all';
+  let mFilterOpen = false;
+
+  function mHeader(title, opts = {}) {
+    return `<div class="m-head"><h1>${esc(title)}</h1><div class="m-head-acts">
+      ${opts.search !== false ? `<button class="icon-btn" data-h="search" title="Buscar">${C.icon('search')}</button>` : ''}
+      <button class="icon-btn" data-h="add" title="Adicionar">${C.icon('plus')}</button></div></div>`;
+  }
+  function addMenu(anchor, folderId) {
+    const items = [
+      { icon: 'plus', label: 'Nova música', action: () => createSong(folderId || null) },
+      { icon: 'paste', label: 'Colar cifra pronta', action: () => pasteDialog(folderId || null) },
+      { icon: 'folder-plus', label: folderId ? 'Nova subpasta' : 'Nova pasta', action: () => newFolderDialog(folderId || null) },
+    ];
+    popMenu(anchor, items);
+  }
+  function mSongRows(list, numbered) {
+    if (!list.length) return '';
+    return `<div class="m-songs">${list.map((s, i) => `<div class="m-srow" data-sid="${s.id}">
+      <div class="m-thumb">${C.icon('music')}</div>
+      ${numbered ? `<span class="m-num">${i + 1}</span>` : ''}
+      <div class="m-main"><b>${esc(s.title || 'Sem título')}</b><small>${esc([s.artist, s.key].filter(Boolean).join(' • ') || ' ')}</small></div>
+      <button class="m-more" data-more="${s.id}">${C.icon('more-v')}</button></div>`).join('')}</div>`;
+  }
+  function mListCard(key, name, icon, count, isFolder) {
+    return `<div class="m-lcard" data-key="${key}">
+      <div class="m-tile">${C.icon(icon)}</div>
+      <div class="m-main"><b>${esc(name)}</b><small>${count} música${count === 1 ? '' : 's'}</small></div>
+      ${isFolder ? `<button class="m-more" data-fmore="${key}">${C.icon('more-v')}</button>` : ''}</div>`;
+  }
+
+  function renderLibraryMobile() {
+    const body = $('#libBody');
+    const tabKey = libKey === 'all' ? 'home' : libKey === 'search' ? 'search' : 'lists';
+    document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tabKey));
+    let h = '';
+    const isFolder = !['all', 'recent', 'fav', 'search', 'lists'].includes(libKey);
+    const folder = isFolder ? db.folders.find((f) => f.id === libKey) : null;
+    if (isFolder && !folder) { libKey = 'lists'; return renderLibraryMobile(); }
+
+    if (libKey === 'lists') {
+      h += mHeader('Pastas');
+      h += `<div class="m-chips">${[['all', 'Tudo'], ['folders', 'Minhas pastas'], ['special', 'Atalhos']].map(([k, l]) => `<button data-chip="${k}" class="${listChip === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      h += '<div class="m-lcards">';
+      if (listChip !== 'folders') {
+        h += mListCard('recent', 'Recentes', 'history', (db.settings.recent || []).filter((id) => db.songs.find((s) => s.id === id)).length);
+        h += mListCard('fav', 'Favoritas', 'heart-file', db.songs.filter((s) => s.fav).length);
+      }
+      if (listChip !== 'special') {
+        subfolders(null).forEach((f) => { h += mListCard(f.id, f.name, 'folder', folderSongCount(f.id), true); });
+        h += `<div class="m-lcard m-new" data-new="folder"><div class="m-tile plain">${C.icon('plus')}</div><div class="m-main"><b>Nova pasta</b></div></div>`;
+      }
+      h += '</div>';
+      const sync = C.Cloud.user() ? (C.Cloud.status === 'offline' ? 'Sem internet · salvo neste aparelho' : 'Sincronizado na sua conta') : 'Salvo neste aparelho';
+      h += `<div class="m-summary"><b>${db.songs.length} música${db.songs.length === 1 ? '' : 's'}, ${db.folders.length} pasta${db.folders.length === 1 ? '' : 's'}</b><small>${C.icon(C.Cloud.user() ? 'cloud' : 'download')}${sync}</small></div>`;
+    } else if (libKey === 'all' || libKey === 'search') {
+      if (libKey === 'search') {
+        h += `<div class="m-head"><h1>Busca</h1></div><div class="m-search">${C.icon('search')}<input id="mSearch" placeholder="Música, artista ou trecho da letra" value="${esc(search)}" autocomplete="off"></div>`;
+      } else {
+        const name = C.Cloud.user() ? C.Cloud.displayName().split(' ')[0] : '';
+        h += mHeader(name ? `Olá, ${name}` : 'Início');
+      }
+      if (!db.songs.length && !db.folders.length && libKey === 'all') {
+        h += `<div class="welcome m-welcome"><div class="logo big">♪</div><h2>Sua biblioteca está vazia</h2><p>Comece pela sua primeira cifra.</p>
+          <div class="welcome-actions">
+            <button data-w="new">${C.icon('plus')}<b>Nova música</b><small>Digite a letra e toque nas palavras para pôr os acordes.</small></button>
+            <button data-w="paste">${C.icon('paste')}<b>Colar cifra pronta</b><small>Cole de qualquer lugar e eu monto tudo.</small></button>
+            <button data-w="folder">${C.icon('folder-plus')}<b>Criar pasta</b><small>Organize por repertório, estilo ou show.</small></button>
+          </div></div>`;
+      } else if (libKey === 'search' && !search) {
+        h += `<div class="lib-empty">${C.icon('search', 'le-ic')}<p>Digite para buscar nas suas músicas.</p></div>`;
+      } else {
+        if (libKey === 'all') {
+          const rec = (db.settings.recent || []).map((id) => db.songs.find((s) => s.id === id)).filter(Boolean).slice(0, 4);
+          if (rec.length) h += `<div class="m-sec">Abertas recentemente</div>` + mSongRows(rec);
+          h += `<div class="m-sec">Todas as músicas · ${db.songs.length}</div>`;
+          h += `<div class="m-chips">${[['name', 'Ordem alfabética'], ['artist', 'Artista'], ['recent', 'Recentes']].map(([k, l]) => `<button data-sort="${k}" class="${$('#libSort').value === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+        }
+        const list = songsForKey();
+        h += list.length ? mSongRows(list) : `<div class="lib-empty">${C.icon('search', 'le-ic')}<p>${libKey === 'search' ? 'Nada encontrado.' : 'Nenhuma música ainda.'}</p></div>`;
+      }
+    } else {
+      // pasta, recentes ou favoritas: cabeçalho grande
+      const sp = SPECIAL[libKey];
+      const name = folder ? folder.name : sp.name;
+      const icon = folder ? 'folder' : sp.icon;
+      const list = songsForKey();
+      const subs = folder ? subfolders(folder.id) : [];
+      h += `<div class="m-hero">
+        <div class="m-hero-acts"><button class="icon-btn" data-h="back" title="Voltar">${C.icon('arrow-left')}</button><span></span>
+          <button class="icon-btn" data-h="filter" title="Filtrar">${C.icon('search')}</button>
+          ${libKey !== 'recent' ? `<button class="icon-btn" data-h="add" title="Adicionar">${C.icon('plus')}</button>` : ''}
+          ${folder ? `<button class="icon-btn" data-h="fmenu" title="Opções">${C.icon('more-v')}</button>` : ''}</div>
+        <div class="m-hero-tile">${C.icon(icon)}</div>
+        <h1>${esc(name)}</h1>
+        <p>${list.length} música${list.length === 1 ? '' : 's'}${subs.length ? ` · ${subs.length} pasta${subs.length === 1 ? '' : 's'}` : ''}</p></div>`;
+      h += `<div class="m-sheet-body">`;
+      if (mFilterOpen) h += `<div class="m-search">${C.icon('search')}<input id="mFilter" placeholder="Filtrar nesta lista" value="${esc($('#libFilter').value)}" autocomplete="off"></div>`;
+      if (libKey !== 'recent') h += `<div class="m-chips">${[['name', 'Ordem alfabética'], ['artist', 'Artista'], ['recent', 'Recentes']].map(([k, l]) => `<button data-sort="${k}" class="${$('#libSort').value === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      if (subs.length) h += '<div class="m-lcards compact">' + subs.map((f) => mListCard(f.id, f.name, 'folder', folderSongCount(f.id), true)).join('') + '</div>';
+      h += list.length ? mSongRows(list, true) : `<div class="lib-empty">${C.icon(icon, 'le-ic')}<p>${libKey === 'fav' ? 'Toque em ☆ numa música (ou em Opções › Favoritar) para ela aparecer aqui.' : libKey === 'recent' ? 'As músicas que você abrir aparecem aqui.' : 'Pasta vazia. Toque em + para criar ou colar uma cifra.'}</p></div>`;
+      h += '</div>';
+    }
+    body.innerHTML = h;
+    // eventos
+    body.onclick = (e) => {
+      const t = e.target;
+      const more = t.closest('[data-more]');
+      if (more) { const s = db.songs.find((x) => x.id === more.dataset.more); if (s) songMenu(s, more); return; }
+      const fmore = t.closest('[data-fmore]');
+      if (fmore) { const f = db.folders.find((x) => x.id === fmore.dataset.fmore); if (f) folderMenu(f, fmore); return; }
+      const row = t.closest('[data-sid]'); if (row) { openSong(row.dataset.sid); return; }
+      const card = t.closest('[data-key]'); if (card) { mFilterOpen = false; $('#libFilter').value = ''; showLibrary(card.dataset.key); return; }
+      if (t.closest('[data-new="folder"]')) { newFolderDialog(null); return; }
+      const chip = t.closest('[data-chip]'); if (chip) { listChip = chip.dataset.chip; renderLibraryMobile(); return; }
+      const so = t.closest('[data-sort]'); if (so) { $('#libSort').value = so.dataset.sort; db.settings.libSort = so.dataset.sort; C.saveDB(); renderLibraryMobile(); return; }
+      const w = t.closest('[data-w]'); if (w) { ({ new: () => createSong(null), paste: () => pasteDialog(null), folder: () => newFolderDialog(null) })[w.dataset.w](); return; }
+      const hb = t.closest('[data-h]'); if (!hb) return;
+      const a = hb.dataset.h;
+      if (a === 'search') showLibrary('search');
+      else if (a === 'add') addMenu(hb, folder ? folder.id : null);
+      else if (a === 'back') { mFilterOpen = false; $('#libFilter').value = ''; showLibrary(folder && folder.parentId ? folder.parentId : 'lists'); }
+      else if (a === 'filter') { mFilterOpen = !mFilterOpen; renderLibraryMobile(); setTimeout(() => { const i = $('#mFilter'); i && i.focus(); }, 20); }
+      else if (a === 'fmenu') folderMenu(folder, hb);
+    };
+    const ms = $('#mSearch');
+    if (ms) { ms.oninput = () => { search = ms.value.trim(); const pos = ms.selectionStart; renderLibraryMobile(); const n = $('#mSearch'); n.focus(); n.setSelectionRange(pos, pos); }; if (!search) setTimeout(() => ms.focus(), 30); }
+    const mf = $('#mFilter');
+    if (mf) mf.oninput = () => { $('#libFilter').value = mf.value; const pos = mf.selectionStart; renderLibraryMobile(); const n = $('#mFilter'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  function initMobileNav() {
+    document.querySelectorAll('#tabbar button').forEach((b) => (b.onclick = () => {
+      const t = b.dataset.tab;
+      if (t === 'more') { openMoreSheet(); return; }
+      mFilterOpen = false; $('#libFilter').value = '';
+      showLibrary(t === 'home' ? 'all' : t === 'search' ? 'search' : 'lists');
+    }));
+    document.querySelectorAll('#readTabs button').forEach((b) => (b.onclick = () => setReadTab(b.dataset.rt)));
+    $('#readInst').onchange = (e) => { $('#fInstrument').value = e.target.value; $('#fInstrument').dispatchEvent(new Event('change')); renderReadMeta(); };
+    $('#chordsCollapse').onclick = () => { const hid = !document.body.classList.contains('hide-chords'); document.body.classList.toggle('hide-chords', hid); lsSet('cifra-hide-chords', hid ? '1' : '0'); };
+    const re = () => { if (!song) renderLibrary(); };
+    if (mq.addEventListener) mq.addEventListener('change', re); else mq.addListener(re);
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

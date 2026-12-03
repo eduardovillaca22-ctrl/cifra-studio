@@ -74,6 +74,7 @@
           <button class="back-link" id="backLink"><i data-ic="chev-left"></i><span id="backLabel">Biblioteca</span></button>
           <div class="crumbs" id="crumbs"></div>
           <div class="read-meta" id="readMeta"></div>
+          <div class="read-tabs" id="readTabs"><button data-rt="cifra" class="on">Cifra</button><button data-rt="letra">Letra</button><button data-rt="edit">Editar</button></div>
         </div>
         <div class="head-actions">
           <button class="icon-btn fav-btn" id="btnFav" title="Favoritar"><i data-ic="star"></i></button>
@@ -125,7 +126,8 @@
             <button class="btn small" id="addChordBtn">Gerar</button>
           </div>
         </div>
-        <div class="chord-strip" id="chordStrip"></div>
+        <div class="read-inst-wrap"><label class="read-inst"><select id="readInst"></select></label></div>
+        <div class="strip-wrap"><div class="chord-strip" id="chordStrip"></div><button class="icon-btn read-collapse" id="chordsCollapse" title="Esconder/mostrar acordes"><i data-ic="chev-down"></i></button><span class="strip-label">Acordes</span></div>
       </section>
 
       <!-- Ritmo -->
@@ -145,6 +147,8 @@
             </select>
           </div>
         </div>
+        <div class="read-info" id="readInfo"></div>
+        <div class="read-rhythm" id="readRhythm"></div>
         <div class="rhythm-body">
           <button class="play-btn" id="btnPlay" title="Tocar a progressão (barra de espaço)"><span class="pi">▶</span></button>
           <div class="rgrid-wrap">
@@ -213,11 +217,17 @@
 
 <!-- Barra inferior do celular (modo leitura) -->
 <nav class="mbar" id="mbar">
-  <button data-m="tom"><span class="mi mi-txt">♯♭</span><small>Tom</small></button>
-  <button data-m="font"><span class="mi mi-txt">Aa</span><small>Texto</small></button>
-  <button data-m="scroll"><i data-ic="scroll" class="mi"></i><small>Rolagem</small></button>
-  <button data-m="chords"><i data-ic="grid" class="mi"></i><small>Acordes</small></button>
-  <button data-m="more"><i data-ic="more" class="mi"></i><small>Mais</small></button>
+  <button data-m="tom"><i data-ic="pm-box" class="mi"></i><small>Tom</small></button>
+  <button data-m="scroll"><i data-ic="down-box" class="mi"></i><small>Rolagem</small></button>
+  <button data-m="play"><i data-ic="play-circle" class="mi"></i><small>Ritmo</small></button>
+  <button data-m="font"><i data-ic="text-box" class="mi"></i><small>Texto</small></button>
+  <button data-m="more"><i data-ic="opts" class="mi"></i><small>Opções</small></button>
+</nav>
+<nav class="tabbar" id="tabbar">
+  <button data-tab="home"><i data-ic="home"></i><small>Início</small></button>
+  <button data-tab="lists"><i data-ic="list"></i><small>Pastas</small></button>
+  <button data-tab="search"><i data-ic="search"></i><small>Busca</small></button>
+  <button data-tab="more"><i data-ic="opts"></i><small>Mais</small></button>
 </nav>
 <div class="msheet hidden" id="msheet"><div class="msheet-card" id="msheetCard"></div></div>
 
