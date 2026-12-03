@@ -1,8 +1,9 @@
 /* Tela de impressão com opções e pré-visualização */
 window.Cifra = window.Cifra || {};
 (function (C) {
-  const KEY = 'cifra-print-opts';
-  const DEF = { color: 'color', cols: 1, size: 13, diagrams: true, diagSize: 'm', rhythm: true, tabs: true, meta: true, compact: false, orientation: 'portrait' };
+  const KEY = 'cifra-print-opts-v2';
+  // por padrão, só o necessário para tocar: título, capa (opcional), acordes com desenho e a letra
+  const DEF = { color: 'color', cols: 1, size: 13, diagrams: true, diagSize: 'm', rhythm: false, tabs: true, meta: false, cover: true, compact: false, orientation: 'portrait' };
   const load = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return Object.assign({}, DEF); } };
   const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* sem armazenamento */ } };
 
@@ -20,10 +21,11 @@ window.Cifra = window.Cifra || {};
           <div class="opt-group"><span>Tamanho da letra</span>${seg('size', [[11, 'P'], [13, 'M'], [15, 'G'], [18, 'GG']], o.size)}</div>
           <div class="opt-group"><span>Folha</span>${seg('orientation', [['portrait', '▯ Em pé'], ['landscape', '▭ Deitada']], o.orientation)}</div>
           <div class="opt-group"><span>Incluir</span>
-            ${chk('meta', 'Tom, capo e BPM', o.meta)}
+            ${song.cover ? chk('cover', 'Foto da música (pequena)', o.cover) : ''}
             ${chk('diagrams', 'Desenhos dos acordes', o.diagrams)}
+            ${chk('tabs', 'Tablaturas (dedilhados e solos)', o.tabs)}
+            ${chk('meta', 'Tom, capotraste e BPM', o.meta)}
             ${chk('rhythm', 'Ritmo (setas)', o.rhythm)}
-            ${chk('tabs', 'Tablaturas', o.tabs)}
             ${chk('compact', 'Espaçamento compacto (cabe mais na página)', o.compact)}
           </div>
           <div class="opt-group"><span>Tamanho dos desenhos</span>${seg('diagSize', [['p', 'P'], ['m', 'M'], ['g', 'G']], o.diagSize)}</div>

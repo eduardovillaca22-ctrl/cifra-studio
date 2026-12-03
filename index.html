@@ -24,9 +24,9 @@
     </div>
     <div class="side-search"><i data-ic="search"></i><input id="search" placeholder="Buscar música, autor ou letra…" autocomplete="off"></div>
     <nav class="side-nav" id="sideNav">
-      <button data-nav="all"><i data-ic="list"></i><span>Todas as músicas</span><em id="cntAll"></em></button>
+      <button data-nav="all"><i data-ic="home"></i><span>Início</span><em id="cntAll"></em></button>
+      <button data-nav="lists"><i data-ic="list"></i><span>Pastas</span></button>
       <button data-nav="recent"><i data-ic="clock"></i><span>Recentes</span></button>
-      <button data-nav="fav"><i data-ic="star"></i><span>Favoritas</span><em id="cntFav"></em></button>
     </nav>
     <div class="side-section"><span>Pastas</span><button class="icon-btn" id="btnNewFolder" title="Nova pasta"><i data-ic="folder-plus"></i></button></div>
     <div id="tree" class="tree"></div>
@@ -36,7 +36,7 @@
     </div>
     <div class="account" id="account"></div>
     <div class="side-foot">
-      <button class="btn ghost small" id="btnBackup" title="Baixar todas as cifras e pastas num arquivo"><i data-ic="download"></i> Backup</button>
+      <button class="btn ghost small" id="btnBackup" title="Escolha as músicas e baixe em PDF"><i data-ic="download"></i> Backup</button>
       <label class="btn ghost small" title="Restaurar backup ou importar músicas"><i data-ic="upload"></i> Importar<input type="file" id="fileImport" accept=".json,.txt,.cho,.chordpro" hidden></label>
       <span id="saveState" class="save-state"></span>
     </div>
@@ -77,6 +77,7 @@
           <div class="read-tabs" id="readTabs"><button data-rt="cifra" class="on">Cifra</button><button data-rt="letra">Letra</button><button data-rt="edit">Editar</button></div>
         </div>
         <div class="head-actions">
+          <button class="btn primary" id="btnDoneEdit" title="Voltar para a visualização da cifra"><i data-ic="check"></i> Concluir edição</button>
           <button class="icon-btn fav-btn" id="btnFav" title="Favoritar"><i data-ic="star"></i></button>
           <button class="btn" id="btnStage" title="Esconde a edição e deixa só a cifra para tocar, com rolagem automática"><i data-ic="stage"></i> Modo palco</button>
           <button class="btn" id="btnPrint" title="Imprimir ou salvar em PDF"><i data-ic="print"></i> Imprimir</button>

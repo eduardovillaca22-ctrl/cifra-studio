@@ -113,6 +113,7 @@
   function change(kind) {
     if (!song) return;
     song.updatedAt = Date.now();
+    touchSong(song);
     $('#saveState').textContent = 'salvando…';
     C.saveDB();
     if (['chords', 'lyrics', 'blocks', 'extra', 'shapes', 'instrument', 'transpose'].includes(kind)) { renderChordStrip(); renderPalette(); }
@@ -130,13 +131,24 @@
   const IC = (n, c) => C.icon(n, c);
   function renderTreeSoon() { clearTimeout(treeT); treeT = setTimeout(() => { renderTree(); if (!song) renderLibrary(); }, 250); }
 
+  const FAV_ID = 'preset-fav';
+  const PRESET_ORDER = { 'preset-can': 1, 'preset-want': 2, 'preset-fav': 3 };
+  const PRESET_ICON = { 'preset-can': 'thumb', 'preset-want': 'target', 'preset-fav': 'heart-file' };
+  const folderIcon = (f) => PRESET_ICON[f && f.id] || 'folder';
+  const inFolder = (s, fid) => s.folderId === fid || (s.lists || []).includes(fid);
   function folderSongCount(fid) {
-    let n = db.songs.filter((s) => s.folderId === fid).length;
-    db.folders.filter((f) => f.parentId === fid).forEach((f) => (n += folderSongCount(f.id)));
-    return n;
+    const ids = new Set([fid]);
+    let grew = true;
+    while (grew) { grew = false; db.folders.forEach((f) => { if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }); }
+    return db.songs.filter((s) => ids.has(s.folderId) || (s.lists || []).some((x) => ids.has(x))).length;
   }
+  // recentes: as 50 últimas músicas abertas, tocadas ou editadas (automático)
+  function recentSongs() { return db.songs.filter((s) => s.lastUsedAt).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 50); }
+  function touchSong(s) { if (s) s.lastUsedAt = Date.now(); }
+  const hasFavFolder = () => !!db.folders.find((f) => f.id === FAV_ID);
+  const isFav = (s) => inFolder(s, FAV_ID);
   const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'pt');
-  const subfolders = (pid) => db.folders.filter((f) => (f.parentId || null) === pid).sort(byName);
+  const subfolders = (pid) => db.folders.filter((f) => (f.parentId || null) === pid).sort((a, b) => (PRESET_ORDER[a.id] || 99) - (PRESET_ORDER[b.id] || 99) || byName(a, b));
   const folderName = (id) => { const f = db.folders.find((x) => x.id === id); return f ? f.name : ''; };
 
   function renderTree() {
@@ -144,8 +156,6 @@
     const active = song ? (song.folderId || null) : libKey;
     document.querySelectorAll('#sideNav button').forEach((b) => b.classList.toggle('active', !song && b.dataset.nav === libKey));
     $('#cntAll').textContent = db.songs.length || '';
-    const favs = db.songs.filter((s) => s.fav).length;
-    $('#cntFav').textContent = favs || '';
     // pastas
     const tree = $('#tree');
     tree.innerHTML = '';
@@ -156,7 +166,7 @@
         const isOpen = !!open[f.id];
         const row = el('div', 'tree-row' + (active === f.id ? ' active' : ''));
         row.style.paddingLeft = 8 + depth * 14 + 'px';
-        row.innerHTML = `<button class="caret ${kids.length ? '' : 'none'} ${isOpen ? 'open' : ''}" title="Abrir/fechar">${IC('chev-right')}</button>${IC('folder', 'f-ic')}<span class="name"></span><span class="count">${folderSongCount(f.id) || ''}</span><button class="row-more" title="Opções da pasta">${IC('more')}</button>`;
+        row.innerHTML = `<button class="caret ${kids.length ? '' : 'none'} ${isOpen ? 'open' : ''}" title="Abrir/fechar">${IC('chev-right')}</button>${IC(folderIcon(f), 'f-ic')}<span class="name"></span><span class="count">${folderSongCount(f.id) || ''}</span><button class="row-more" title="Opções da pasta">${IC('more')}</button>`;
         row.querySelector('.name').textContent = f.name;
         row.onclick = (e) => {
           if (e.target.closest('.caret')) { open[f.id] = !isOpen; C.saveDB(); renderTree(); return; }
@@ -243,7 +253,32 @@
   }
 
   // ---------- ações de música ----------
-  function toggleFav(s) { s.fav = !s.fav; s.updatedAt = Date.now(); C.saveDB(); renderTree(); if (song && song.id === s.id) renderFav(); else if (!song) renderLibrary(); toast(s.fav ? 'Adicionada às favoritas' : 'Removida das favoritas'); }
+  function toggleFav(s) {
+    if (!hasFavFolder()) { toast('A pasta Favoritas foi apagada. Use “Adicionar à pasta”.'); return; }
+    if (isFav(s)) removeFromFolder(s, FAV_ID, true); else addToFolder(s, FAV_ID, true);
+    if (song && song.id === s.id) renderFav();
+    toast(isFav(s) ? 'Adicionada às Favoritas' : 'Removida das Favoritas');
+  }
+  function addToFolder(s, fid, quiet) {
+    if (inFolder(s, fid)) return;
+    if (!s.folderId) s.folderId = fid; else s.lists = [...(s.lists || []), fid];
+    s.updatedAt = Date.now(); C.saveDB(); renderTree(); if (!song) renderLibrary(); else renderCrumbs();
+    if (!quiet) toast(`Adicionada em “${folderName(fid)}”`);
+  }
+  function removeFromFolder(s, fid, quiet) {
+    if (s.folderId === fid) { const rest = (s.lists || []); s.folderId = rest[0] || null; s.lists = rest.slice(1); }
+    else s.lists = (s.lists || []).filter((x) => x !== fid);
+    s.updatedAt = Date.now(); C.saveDB(); renderTree(); if (!song) renderLibrary(); else renderCrumbs();
+    if (!quiet) toast(`Removida de “${folderName(fid)}”`);
+  }
+  async function addToFolderDialog(s) {
+    const opts = [];
+    const walk = (pid, depth) => subfolders(pid).forEach((f) => { if (!inFolder(s, f.id)) opts.push({ label: '\u00a0\u00a0\u00a0'.repeat(depth) + f.name, value: f.id }); walk(f.id, depth + 1); });
+    walk(null, 0);
+    if (!opts.length) { toast(db.folders.length ? 'A música já está em todas as pastas' : 'Crie uma pasta primeiro'); return; }
+    const v = await choose(`Adicionar “${s.title || 'Sem título'}” à pasta…`, opts, 'A música continua nas pastas onde já está.');
+    if (v) addToFolder(s, v);
+  }
   function duplicateSong(s) {
     const copy = JSON.parse(JSON.stringify(s));
     copy.id = C.uid(); copy.title = (s.title || 'Música') + ' (cópia)'; copy.createdAt = copy.updatedAt = Date.now(); copy.fav = false;
@@ -254,7 +289,6 @@
   async function deleteSongDialog(s) {
     if (!(await confirmBox(`Excluir “${s.title || 'Sem título'}”?`, 'A música será apagada permanentemente. Esta ação não pode ser desfeita.', 'Excluir música'))) return false;
     const i = db.songs.findIndex((x) => x.id === s.id); if (i >= 0) db.songs.splice(i, 1);
-    db.settings.recent = (db.settings.recent || []).filter((id) => id !== s.id);
     C.saveDB(true);
     toast('Música excluída');
     return true;
@@ -262,7 +296,9 @@
   function songMenu(s, anchor) {
     popMenu(anchor, [
       { icon: 'open', label: 'Abrir', action: () => openSong(s.id) },
-      { icon: 'star', label: s.fav ? 'Tirar das favoritas' : 'Favoritar', action: () => toggleFav(s) },
+      ...(hasFavFolder() ? [{ icon: 'heart-file', label: isFav(s) ? 'Tirar das Favoritas' : 'Adicionar às Favoritas', action: () => toggleFav(s) }] : []),
+      { icon: 'folder-plus', label: 'Adicionar à pasta…', action: () => addToFolderDialog(s) },
+      ...(!song && db.folders.find((f) => f.id === libKey) && inFolder(s, libKey) ? [{ icon: 'x', label: `Remover de “${folderName(libKey)}”`, action: () => removeFromFolder(s, libKey) }] : []),
       { icon: 'folder-move', label: 'Mover para pasta', action: () => moveSongDialog(s) },
       { icon: 'copy', label: 'Duplicar', action: () => { duplicateSong(s); renderTree(); renderLibrary(); toast('Música duplicada'); } },
       '-',
@@ -320,6 +356,7 @@
   function showLibrary(key) {
     C.stop(); stopUI();
     if (typeof stopScroll === 'function') stopScroll();
+    if (key === 'fav') key = hasFavFolder() ? FAV_ID : 'all';
     if (key !== 'search') prevKey = key;
     libKey = key;
     currentFolder = ['all', 'recent', 'fav', 'search', 'lists'].includes(key) ? null : key;
@@ -346,9 +383,8 @@
       const g = search.toLowerCase();
       list = db.songs.filter((s) => (s.title + ' ' + s.artist + ' ' + s.blocks.map((b) => (b.lines || []).map((l) => l.text).join(' ')).join(' ')).toLowerCase().includes(g));
     } else if (libKey === 'all' || libKey === 'lists') list = db.songs.slice();
-    else if (libKey === 'fav') list = db.songs.filter((s) => s.fav);
-    else if (libKey === 'recent') { const ids = db.settings.recent || []; list = ids.map((id) => db.songs.find((s) => s.id === id)).filter(Boolean); }
-    else list = db.songs.filter((s) => s.folderId === libKey);
+    else if (libKey === 'recent') list = recentSongs();
+    else list = db.songs.filter((s) => inFolder(s, libKey));
     if (q) list = list.filter((s) => ((s.title || '') + ' ' + (s.artist || '')).toLowerCase().includes(q));
     const sort = $('#libSort').value;
     if (libKey !== 'recent') {
@@ -361,7 +397,7 @@
 
   function renderLibrary() {
     if (song) return;
-    if (typeof mq !== 'undefined' && mq.matches) { renderLibraryMobile(); return; }
+    if (typeof renderLibraryMobile === 'function') { renderLibraryMobile(); return; }
     if (libKey === 'lists') libKey = 'all';
     const isFolder = !['all', 'recent', 'fav', 'search'].includes(libKey);
     const folder = isFolder ? db.folders.find((f) => f.id === libKey) : null;
@@ -415,7 +451,7 @@
       folders.forEach((f) => {
         const nSongs = folderSongCount(f.id), nSub = subfolders(f.id).length;
         const c = el('div', 'fcard');
-        c.innerHTML = `${IC('folder', 'fc-ic')}<div class="fc-txt"><b></b><small>${nSongs} música${nSongs === 1 ? '' : 's'}${nSub ? ` · ${nSub} pasta${nSub === 1 ? '' : 's'}` : ''}</small></div><button class="row-more" title="Opções">${IC('more')}</button>`;
+        c.innerHTML = `${IC(folderIcon(f), 'fc-ic')}<div class="fc-txt"><b></b><small>${nSongs} música${nSongs === 1 ? '' : 's'}${nSub ? ` · ${nSub} pasta${nSub === 1 ? '' : 's'}` : ''}</small></div><button class="row-more" title="Opções">${IC('more')}</button>`;
         c.querySelector('b').textContent = f.name;
         c.onclick = (e) => { if (e.target.closest('.row-more')) return folderMenu(f, e.target.closest('.row-more')); showLibrary(f.id); };
         makeDraggable(c, { type: 'folder', id: f.id });
@@ -445,7 +481,7 @@
     list.forEach((s) => {
       const r = el('div', 'srow');
       const path = showPath && s.folderId ? C.folderPath(s.folderId).join(' › ') : '';
-      r.innerHTML = `<button class="star ${s.fav ? 'on' : ''}" title="${s.fav ? 'Tirar das favoritas' : 'Favoritar'}">${IC('star')}</button>
+      r.innerHTML = `<button class="star ${isFav(s) ? 'on' : ''} ${hasFavFolder() ? '' : 'hidden'}" title="${isFav(s) ? 'Tirar das Favoritas' : 'Adicionar às Favoritas'}">${IC('star')}</button>
         <div class="s-main"><b></b><small></small></div>
         ${s.key ? `<span class="s-key">${esc(s.key)}</span>` : ''}
         <span class="s-date">${relTime(s.updatedAt)}</span>
@@ -553,7 +589,7 @@
     if (!target) { showLibrary(['all', 'recent', 'fav'].includes(prevKey) || db.folders.find((f) => f.id === prevKey) ? prevKey : 'all'); return; }
     song = target;
     db.settings.lastSong = song.id;
-    db.settings.recent = [song.id, ...(db.settings.recent || []).filter((x) => x !== song.id)].slice(0, 30);
+    touchSong(song);
     C.saveDB();
     $('#libraryView').classList.add('hidden');
     $('#songView').classList.remove('hidden');
@@ -595,7 +631,7 @@
     $('#crumbs').innerHTML = `${IC('folder')}<span>${p.length ? p.map(esc).join(' › ') : 'Sem pasta'}</span> · <a href="#" id="crumbMove">mover</a>`;
     $('#crumbMove').onclick = (e) => { e.preventDefault(); moveSongDialog(song); };
   }
-  function renderFav() { const b = $('#btnFav'); if (!b || !song) return; b.classList.toggle('on', !!song.fav); b.title = song.fav ? 'Tirar das favoritas' : 'Favoritar'; }
+  function renderFav() { const b = $('#btnFav'); if (!b || !song) return; b.classList.toggle('hidden', !hasFavFolder()); b.classList.toggle('on', isFav(song)); b.title = isFav(song) ? 'Tirar das Favoritas' : 'Adicionar às Favoritas'; }
   function renderTopbar() {
     const inSong = !!song;
     $('#openSidebar').classList.toggle('hidden', inSong);
@@ -904,6 +940,7 @@
 
   function togglePlay() {
     if (C.isPlaying()) { C.stop(); stopUI(); return; }
+    touchSong(song); C.saveDB();
     const chords = progression().filter((c) => C.parseChord(c));
     if (!chords.length) { toast('Coloque acordes na letra (ou adicione no topo) para tocar'); return; }
     const r = song.rhythm;
@@ -1005,12 +1042,116 @@
     else if (kind === 'json') { C.Export.download(new Blob([JSON.stringify({ cifraStudioSong: 1, song }, null, 1)], { type: 'application/json' }), C.Export.fileName(song, 'json')); }
   }
 
-  function backup() {
-    const d = new Date();
-    const stampStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    C.Export.download(new Blob([JSON.stringify({ cifraStudioBackup: 1, date: d.toISOString(), folders: db.folders, songs: db.songs, settings: db.settings })], { type: 'application/json' }), `cifra-studio-backup-${stampStr}.json`);
-    toast('Backup baixado. Guarde esse arquivo em local seguro.');
+  // ---------- backup: escolher músicas e baixar PDFs (ou o arquivo do app) ----------
+  function backup() { backupDialog(); }
+  function ctxFor(s) { return { chords: songChords(s).filter((c) => C.parseChord(c)), diagramFor: (n, w, color, accent, ink) => diagramFor(n, w, color, accent, ink, s) }; }
+  let pdfLibP = null;
+  function loadPdfLib() {
+    if (window.html2pdf) return Promise.resolve();
+    if (!pdfLibP) pdfLibP = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      sc.onload = () => res();
+      sc.onerror = () => { pdfLibP = null; rej(new Error('Não consegui carregar o gerador de PDF. Confira a internet.')); };
+      document.head.appendChild(sc);
+    });
+    return pdfLibP;
   }
+  function printOpts() { try { return Object.assign({ size: 13 }, JSON.parse(localStorage.getItem('cifra-print-opts') || '{}')); } catch (e) { return { size: 13 }; } }
+  async function songsToPdf(list, fileName) {
+    await loadPdfLib();
+    const o = printOpts();
+    // o gerador monta a página a partir do HTML (um elemento escondido sairia em branco)
+    const html = '<div class="pdf-doc">' + list.map((s, i) => `<div class="pdf-page ${i ? 'pdf-break' : ''}">${C.Export.printHTML(s, ctxFor(s), o)}</div>`).join('') + '</div>';
+    {
+      await window.html2pdf().set({
+        margin: [10, 10, 12, 10], filename: fileName,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: o.orientation === 'landscape' ? 'landscape' : 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], before: '.pdf-break', avoid: ['.pr-block', '.pr-chords', '.pr-head', '.line'] },
+      }).from(html, 'string').save();
+    }
+  }
+  const pdfName = (s) => C.Export.fileName(s, 'pdf');
+
+  function backupDialog() {
+    if (!db.songs.length) { toast('Você ainda não tem músicas para salvar'); return; }
+    const songs = db.songs.slice().sort((a, b) => (a.title || '').localeCompare(b.title || '', 'pt'));
+    const sel = new Set(song ? [song.id] : []);
+    let fmt = 'each';
+    openModal(`<h3>Backup das músicas</h3>
+      <p>Escolha as músicas e como quer salvar.</p>
+      <div class="bk-tools">
+        <div class="lib-filter">${IC('search')}<input id="bkFilter" placeholder="Filtrar músicas" autocomplete="off"></div>
+        <label class="chk"><input type="checkbox" id="bkAll"> Selecionar todas</label>
+      </div>
+      <div class="bk-list" id="bkList"></div>
+      <div class="opt-group bk-fmt"><span>Formato</span>
+        <div class="seg-choice" id="bkFmt"><button data-f="each" class="on">PDF de cada música</button><button data-f="one">Um PDF com todas</button><button data-f="json">Arquivo do app</button></div>
+      </div>
+      <p class="bk-hint" id="bkHint"></p>
+      <div class="row"><button class="btn" id="bkCancel">Cancelar</button><button class="btn primary" id="bkGo">Baixar</button></div>`, (card) => {
+      card.classList.add('backup-dialog');
+      const list = card.querySelector('#bkList');
+      const filter = card.querySelector('#bkFilter');
+      const renderList = () => {
+        const q = filter.value.trim().toLowerCase();
+        const vis = songs.filter((s) => !q || ((s.title || '') + ' ' + (s.artist || '')).toLowerCase().includes(q));
+        list.innerHTML = vis.map((s) => `<label class="bk-row"><input type="checkbox" value="${s.id}" ${sel.has(s.id) ? 'checked' : ''}><span><b>${esc(s.title || 'Sem título')}</b><small>${esc([s.artist, C.folderPath(s.folderId).join(' › ')].filter(Boolean).join(' · ') || ' ')}</small></span></label>`).join('') || '<div class="tree-empty">Nenhuma música com esse filtro.</div>';
+        card.querySelector('#bkAll').checked = vis.length > 0 && vis.every((s) => sel.has(s.id));
+        update();
+      };
+      const update = () => {
+        const n = sel.size;
+        const hints = {
+          each: `Baixa ${n || 'cada'} PDF separado, pronto para imprimir ou enviar. ${n > 1 ? 'Se o navegador perguntar, permita baixar vários arquivos.' : ''}`,
+          one: 'Junta as músicas escolhidas num único PDF, uma por página.',
+          json: 'Arquivo técnico para restaurar ou passar as músicas para outra conta (em Importar). Não é para ler.',
+        };
+        card.querySelector('#bkHint').textContent = hints[fmt];
+        card.querySelector('#bkGo').textContent = n ? `Baixar ${n} música${n === 1 ? '' : 's'}` : 'Escolha as músicas';
+        card.querySelector('#bkGo').disabled = !n;
+      };
+      list.addEventListener('change', (e) => { const c = e.target; if (c.type !== 'checkbox') return; if (c.checked) sel.add(c.value); else sel.delete(c.value); renderList(); });
+      card.querySelector('#bkAll').onchange = (e) => { list.querySelectorAll('input[type=checkbox]').forEach((c) => { if (e.target.checked) sel.add(c.value); else sel.delete(c.value); }); renderList(); };
+      filter.oninput = renderList;
+      card.querySelector('#bkFmt').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; fmt = b.dataset.f; card.querySelectorAll('#bkFmt button').forEach((x) => x.classList.toggle('on', x === b)); update(); };
+      card.querySelector('#bkCancel').onclick = closeModal;
+      card.querySelector('#bkGo').onclick = async () => {
+        const chosen = songs.filter((s) => sel.has(s.id));
+        if (!chosen.length) return;
+        const go = card.querySelector('#bkGo');
+        go.disabled = true;
+        try {
+          if (fmt === 'json') {
+            const d = new Date();
+            const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const fids = new Set(); chosen.forEach((s) => { if (s.folderId) fids.add(s.folderId); (s.lists || []).forEach((x) => fids.add(x)); });
+            let grew = true; while (grew) { grew = false; db.folders.forEach((f) => { if (fids.has(f.id) && f.parentId && !fids.has(f.parentId)) { fids.add(f.parentId); grew = true; } }); }
+            C.Export.download(new Blob([JSON.stringify({ cifraStudioBackup: 1, date: d.toISOString(), folders: db.folders.filter((f) => fids.has(f.id)), songs: chosen })], { type: 'application/octet-stream' }), `cifra-studio-backup-${stamp}.json`);
+            closeModal(); toast('Arquivo de backup baixado');
+          } else if (fmt === 'one') {
+            go.textContent = 'Gerando PDF…';
+            await songsToPdf(chosen, chosen.length === 1 ? pdfName(chosen[0]) : `Cifras (${chosen.length} músicas).pdf`);
+            closeModal(); toast('PDF baixado ✓');
+          } else {
+            for (let i = 0; i < chosen.length; i++) {
+              go.textContent = `Gerando ${i + 1} de ${chosen.length}…`;
+              await songsToPdf([chosen[i]], pdfName(chosen[i]));
+              await new Promise((r) => setTimeout(r, 400));
+            }
+            closeModal(); toast(chosen.length === 1 ? 'PDF baixado ✓' : `${chosen.length} PDFs baixados ✓`);
+          }
+        } catch (e) {
+          console.warn(e); toast(e.message || 'Não foi possível gerar o PDF');
+          go.disabled = false; update();
+        }
+      };
+      renderList();
+    });
+  }
+
 
   function addImportedSong(partial) {
     const s = C.newSong(currentFolder);
@@ -1089,6 +1230,7 @@
     $('#backLink').onclick = () => showLibrary(backKey());
     $('#topBack').onclick = () => showLibrary(backKey());
     $('#btnFav').onclick = () => toggleFav(song);
+    $('#btnDoneEdit').onclick = () => setEditMode(false);
     $('#btnBackup').onclick = backup;
     $('#fileImport').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
     $('#openSidebar').onclick = () => $('#sidebar').classList.add('open');
@@ -1217,7 +1359,7 @@
     if (db.settings.libSort) $('#libSort').value = db.settings.libSort;
     const lastView = db.settings.lastView && (['all', 'recent', 'fav'].includes(db.settings.lastView) || db.folders.find((f) => f.id === db.settings.lastView)) ? db.settings.lastView : 'all';
     prevKey = lastView;
-    if (last && !mq.matches) openSong(last.id); else showLibrary(lastView);
+    showLibrary('all'); // sempre abre na tela inicial
   }
 
   // ---------------------------------------------------------
@@ -1558,9 +1700,24 @@
     setTimeout(() => $('#authEmail').focus(), 50);
   }
 
+  function ensureLocalPresets() {
+    if (db.settings.presetsDone) return;
+    db.settings.presetsDone = true;
+    let t = Date.now();
+    [['preset-can', 'Consigo tocar'], ['preset-want', 'Quero tocar'], [FAV_ID, 'Favoritas']].forEach(([id, name]) => { if (!db.folders.find((f) => f.id === id)) db.folders.push({ id, name, parentId: null, createdAt: t++ }); });
+    C.saveDB(true);
+  }
+  function migrateOldFavs() {
+    if (!hasFavFolder()) return;
+    let changed = false;
+    db.songs.forEach((s) => { if (s.fav) { if (!inFolder(s, FAV_ID)) { if (!s.folderId) s.folderId = FAV_ID; else s.lists = [...(s.lists || []), FAV_ID]; } delete s.fav; s.updatedAt = Date.now(); changed = true; } });
+    if (changed) C.saveDB(true);
+  }
   function startLocal() {
     C.setStorageKey(C.LOCAL_KEY);
     db = C.loadDB();
+    ensureLocalPresets();
+    migrateOldFavs();
     startLibrary();
   }
 
@@ -1574,6 +1731,7 @@
     try {
       const e2 = $('#syncState'); if (e2) e2.textContent = '↻ baixando suas músicas…';
       await C.Cloud.pull(db);
+      migrateOldFavs();
       const local = C.peekLocal(C.LOCAL_KEY);
       if (local && local.songs && local.songs.length && !(local.settings && local.settings.migrated)) {
         const n = local.songs.length;
@@ -1587,9 +1745,8 @@
       }
       C.saveDB(true);
       renderTree();
-      const cur = song && db.songs.find((x) => x.id === song.id);
-      const last = db.settings.lastSong && db.songs.find((x) => x.id === db.settings.lastSong);
-      openSong((cur || last || db.songs[0] || {}).id);
+      // continua onde a pessoa está (normalmente a tela inicial); só reabre a música se ela já tiver aberto uma
+      if (song && db.songs.find((x) => x.id === song.id)) openSong(song.id); else showLibrary(libKey || 'all');
       C.Cloud.subscribe();
       C.Cloud.schedulePush();
     } catch (e) {
@@ -1638,7 +1795,7 @@
 
   function isReading() { return document.body.classList.contains('reading'); }
   function applyMode() {
-    const reading = mq.matches && !editMode && !!song;
+    const reading = !editMode && !!song;
     const was = isReading();
     document.body.classList.toggle('reading', reading);
     const b = $('#btnEditMode');
@@ -1822,7 +1979,6 @@
   // ----- telas da biblioteca no celular -----
   const SPECIAL = {
     recent: { name: 'Recentes', icon: 'history' },
-    fav: { name: 'Favoritas', icon: 'heart-file' },
     all: { name: 'Todas as músicas', icon: 'music-box' },
   };
   let listChip = 'all';
@@ -1867,14 +2023,11 @@
 
     if (libKey === 'lists') {
       h += mHeader('Pastas');
-      h += `<div class="m-chips">${[['all', 'Tudo'], ['folders', 'Minhas pastas'], ['special', 'Atalhos']].map(([k, l]) => `<button data-chip="${k}" class="${listChip === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      h += `<div class="m-chips">${[['all', 'Tudo'], ['folders', 'Minhas pastas']].map(([k, l]) => `<button data-chip="${k}" class="${listChip === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       h += '<div class="m-lcards">';
-      if (listChip !== 'folders') {
-        h += mListCard('recent', 'Recentes', 'history', (db.settings.recent || []).filter((id) => db.songs.find((s) => s.id === id)).length);
-        h += mListCard('fav', 'Favoritas', 'heart-file', db.songs.filter((s) => s.fav).length);
-      }
-      if (listChip !== 'special') {
-        subfolders(null).forEach((f) => { h += mListCard(f.id, f.name, 'folder', folderSongCount(f.id), true); });
+      if (listChip !== 'folders') h += mListCard('recent', 'Recentes', 'history', recentSongs().length);
+      {
+        subfolders(null).forEach((f) => { h += mListCard(f.id, f.name, folderIcon(f), folderSongCount(f.id), true); });
         h += `<div class="m-lcard m-new" data-new="folder"><div class="m-tile plain">${C.icon('plus')}</div><div class="m-main"><b>Nova pasta</b></div></div>`;
       }
       h += '</div>';
@@ -1898,7 +2051,7 @@
         h += `<div class="lib-empty">${C.icon('search', 'le-ic')}<p>Digite para buscar nas suas músicas.</p></div>`;
       } else {
         if (libKey === 'all') {
-          const rec = (db.settings.recent || []).map((id) => db.songs.find((s) => s.id === id)).filter(Boolean).slice(0, 4);
+          const rec = recentSongs().slice(0, 4);
           if (rec.length) h += `<div class="m-sec">Abertas recentemente</div>` + mSongRows(rec);
           h += `<div class="m-sec">Todas as músicas · ${db.songs.length}</div>`;
           h += `<div class="m-chips">${[['name', 'Ordem alfabética'], ['artist', 'Artista'], ['recent', 'Recentes']].map(([k, l]) => `<button data-sort="${k}" class="${$('#libSort').value === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -1910,7 +2063,7 @@
       // pasta, recentes ou favoritas: cabeçalho grande
       const sp = SPECIAL[libKey];
       const name = folder ? folder.name : sp.name;
-      const icon = folder ? 'folder' : sp.icon;
+      const icon = folder ? folderIcon(folder) : sp.icon;
       const list = songsForKey();
       const subs = folder ? subfolders(folder.id) : [];
       h += `<div class="m-hero">
@@ -1924,8 +2077,8 @@
       h += `<div class="m-sheet-body">`;
       if (mFilterOpen) h += `<div class="m-search">${C.icon('search')}<input id="mFilter" placeholder="Filtrar nesta lista" value="${esc($('#libFilter').value)}" autocomplete="off"></div>`;
       if (libKey !== 'recent') h += `<div class="m-chips">${[['name', 'Ordem alfabética'], ['artist', 'Artista'], ['recent', 'Recentes']].map(([k, l]) => `<button data-sort="${k}" class="${$('#libSort').value === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-      if (subs.length) h += '<div class="m-lcards compact">' + subs.map((f) => mListCard(f.id, f.name, 'folder', folderSongCount(f.id), true)).join('') + '</div>';
-      h += list.length ? mSongRows(list, true) : `<div class="lib-empty">${C.icon(icon, 'le-ic')}<p>${libKey === 'fav' ? 'Toque em ☆ numa música (ou em Opções › Favoritar) para ela aparecer aqui.' : libKey === 'recent' ? 'As músicas que você abrir aparecem aqui.' : 'Pasta vazia. Toque em + para criar ou colar uma cifra.'}</p></div>`;
+      if (subs.length) h += '<div class="m-lcards compact">' + subs.map((f) => mListCard(f.id, f.name, folderIcon(f), folderSongCount(f.id), true)).join('') + '</div>';
+      h += list.length ? mSongRows(list, true) : `<div class="lib-empty">${C.icon(icon, 'le-ic')}<p>${libKey === 'recent' ? 'As últimas 50 músicas que você abrir, tocar ou editar aparecem aqui sozinhas.' : 'Pasta vazia. Toque em ⋮ numa música › “Adicionar à pasta”, ou em + para criar uma.'}</p></div>`;
       h += '</div>';
     }
     body.innerHTML = h;

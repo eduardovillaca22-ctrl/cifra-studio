@@ -1,5 +1,5 @@
 /* /api/auth — criar conta, entrar, sair, ver e atualizar a conta */
-import { sql, ensureSchema, hashPassword, checkPassword, setSession, clearSession, sessionUser, send, readBody, publicUser } from '../lib/server.js';
+import { sql, ensureSchema, ensurePresets, hashPassword, checkPassword, setSession, clearSession, sessionUser, send, readBody, publicUser } from '../lib/server.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -12,6 +12,7 @@ export default async function handler(req, res) {
       const uid = sessionUser(req);
       if (!uid) return send(res, 200, { ok: true, user: null });
       const rows = await sql`select id, email, name from cifra_users where id = ${uid}`;
+      if (rows[0]) await ensurePresets(uid);
       return send(res, 200, { ok: true, user: rows[0] ? publicUser(rows[0]) : null });
     }
     if (req.method !== 'POST') return send(res, 405, { error: 'Método não permitido' });
@@ -29,12 +30,14 @@ export default async function handler(req, res) {
         const exists = await sql`select 1 from cifra_users where email = ${email}`;
         if (exists.length) return send(res, 409, { error: 'already registered' });
         const rows = await sql`insert into cifra_users (email, name, pass) values (${email}, ${name}, ${hashPassword(password)}) returning id, email, name`;
+        await ensurePresets(rows[0].id);
         setSession(res, rows[0].id);
         return send(res, 200, { ok: true, user: publicUser(rows[0]) });
       }
       case 'login': {
         const rows = await sql`select id, email, name, pass from cifra_users where email = ${email}`;
         if (!rows.length || !checkPassword(password, rows[0].pass)) { await wait(400); return send(res, 401, { error: 'invalid login credentials' }); }
+        await ensurePresets(rows[0].id);
         setSession(res, rows[0].id);
         return send(res, 200, { ok: true, user: publicUser(rows[0]) });
       }

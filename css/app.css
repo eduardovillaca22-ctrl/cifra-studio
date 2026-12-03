@@ -757,7 +757,7 @@ body.reading .back-link { display: none; }
    ========================================================= */
 .read-tabs, .read-inst-wrap, .read-info, .read-rhythm, .read-label, .tabbar { display: none; }
 
-@media (max-width: 860px) {
+@media all { /* antes só celular: agora vale para PC e celular */
   :root:not([data-theme="light"]) {
     --bg: #1a1a1a; --panel: #222222; --panel2: #292929; --panel3: #333333; --line: #303030;
     --text: #f3f3f3; --muted: #a0a0a0; --accent: #ff6f0f; --accent2: #ff8a3d; --accent-ink: #ffffff; --chord: #ff7a1a; --sheet-bg: #1a1a1a;
@@ -925,4 +925,66 @@ body.reading .back-link { display: none; }
   body.reading .ccard svg [fill="#f5b942"] { fill: var(--text); }
   body.reading .ccard svg text[fill="#1a1408"] { fill: var(--bg); }
 }
-@media (max-width: 860px) { body.reading.hide-chords #chordsPanel { display: contents !important; } }
+body.reading.hide-chords #chordsPanel { display: contents !important; }
+
+/* backup */
+.backup-dialog { width: min(620px, 100%) !important; }
+.bk-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.bk-tools .lib-filter { flex: 1; min-width: 180px; }
+.bk-tools label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.bk-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.bk-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.bk-row:last-child { border-bottom: 0; }
+.bk-row:hover { background: var(--panel2); }
+.bk-row input, .bk-tools input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.bk-row b { display: block; font-size: 14.5px; font-weight: 600; }
+.bk-row small { display: block; color: var(--muted); font-size: 12.5px; }
+.bk-fmt { margin-top: 14px; }
+.bk-fmt > span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .7px; font-weight: 700; margin-bottom: 6px; }
+.bk-hint { font-size: 12.5px; margin: 8px 0 0 !important; min-height: 18px; }
+.pdf-holder { position: fixed; left: -10000px; top: 0; width: 718px; background: #fff; color: #111; }
+.pdf-holder .pr { font-family: Inter, Arial, sans-serif; }
+@media (max-width: 860px) { #bkFmt { flex-direction: column; } .bk-list { max-height: 40vh; } }
+.pdf-doc { background: #fff; color: #111; font-family: Inter, Arial, sans-serif; }
+
+/* impressão: só a folha da cifra, nada da interface */
+@media print {
+  .mbar, .tabbar, .msheet, .pop-menu, .scroll-dock, #auth, #boot, .topbar, #sidebar { display: none !important; }
+  body.reading #songView, body #songView { padding: 0 !important; }
+}
+.pr-titlebox { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.pr-cover { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
+.pr-titlebox .pr-artist { margin-bottom: 0; }
+.pr-chords { margin-top: 8px; }
+
+
+/* =========================================================
+   v6: mesmo visual e funções no PC; só muda a posição das coisas
+   ========================================================= */
+@media (max-width: 860px) {
+  .libview { padding: 0 0 calc(90px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 861px) {
+  .tabbar { display: none !important; }
+  .libview { max-width: 980px; padding: 8px 28px 120px; }
+  .m-head { padding: 26px 4px 14px; }
+  .m-chips, .m-sec { padding-left: 4px; padding-right: 4px; }
+  .m-lcards { padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .m-lcards.compact { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .m-summary { margin: 18px 0 0; }
+  .m-songs { padding: 0 4px; }
+  .m-search { margin: 0 4px 14px; }
+  .libview .lib-empty { margin: 8px 0; }
+  .m-hero { border-radius: 0 0 26px 26px; }
+  .m-sheet-body { padding: 18px 16px 10px; }
+  .m-srow { padding: 10px 8px; border-radius: 12px; }
+  .m-srow:hover, .m-lcard:hover { background: var(--panel); }
+  body.reading #songView { max-width: 820px; padding-left: 0; padding-right: 0; }
+  body.reading .back-link { display: inline-flex; margin: 14px 0 2px; }
+  body.reading .strip-wrap { top: 0; }
+  body.reading .mbar { left: calc(290px + 24px); right: 24px; max-width: 600px; margin: 0 auto; }
+  body.reading .scroll-dock { left: calc(290px + (100vw - 290px) / 2); }
+  body.reading .song-head { padding-top: 4px; }
+}
+#btnDoneEdit { display: none; }
+body.has-song:not(.reading) #btnDoneEdit { display: inline-flex; }

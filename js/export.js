@@ -168,12 +168,12 @@ window.Cifra = window.Cifra || {};
   }
 
   X.printHTML = function (song, ctx, o = {}) {
-    o = Object.assign({ color: 'color', cols: 1, size: 14, diagrams: true, diagSize: 'm', rhythm: true, tabs: true, meta: true, compact: false }, o);
+    o = Object.assign({ color: 'color', cols: 1, size: 13, diagrams: true, diagSize: 'm', rhythm: false, tabs: true, meta: false, cover: true, compact: false }, o);
     const bw = o.color === 'bw';
     const cls = ['pr', bw ? 'bw' : '', o.cols === 2 ? 'cols2' : '', o.compact ? 'compact' : ''].join(' ');
     let h = `<div class="${cls}" style="--pr-size:${o.size}px"><div class="pr-head">`;
-    h += `<h1 class="pr-title">${esc(song.title || 'Sem título')}</h1>`;
-    if (song.artist) h += `<div class="pr-artist">${esc(song.artist)}</div>`;
+    const cover = o.cover && song.cover ? `<img class="pr-cover" src="${song.cover}" alt="">` : '';
+    h += `<div class="pr-titlebox">${cover}<div><h1 class="pr-title">${esc(song.title || 'Sem título')}</h1>${song.artist ? `<div class="pr-artist">${esc(song.artist)}</div>` : ''}</div></div>`;
     if (o.meta) h += `<div class="pr-meta">${metaLines(song).map((m) => `<span>${esc(m)}</span>`).join('')}</div>`;
     const chords = ctx.chords;
     const piano = song.instrument === 'piano';
@@ -240,6 +240,8 @@ window.Cifra = window.Cifra || {};
   }
   X.fileName = fileName;
   X.download = function (blob, name) {
+    // .json/.cho baixam como arquivo (no celular não abrem uma tela de código)
+    if (/\.(json|cho)$/i.test(name)) blob = new Blob([blob], { type: 'application/octet-stream' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;

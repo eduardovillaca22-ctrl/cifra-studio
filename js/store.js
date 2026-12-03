@@ -72,7 +72,10 @@ window.Cifra = window.Cifra || {};
     const ids = new Set([id]);
     let changed = true;
     while (changed) { changed = false; db.folders.forEach((f) => { if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) { ids.add(f.id); changed = true; } }); }
-    db.songs.forEach((s) => { if (ids.has(s.folderId)) s.folderId = target.parentId; });
+    db.songs.forEach((s) => {
+      if (ids.has(s.folderId)) { s.folderId = target.parentId; s.updatedAt = Date.now(); }
+      if (s.lists && s.lists.some((x) => ids.has(x))) { s.lists = s.lists.filter((x) => !ids.has(x)); s.updatedAt = Date.now(); }
+    });
     db.folders = db.folders.filter((f) => !ids.has(f.id));
     C.saveDB();
   };

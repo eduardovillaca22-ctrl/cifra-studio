@@ -50,6 +50,8 @@ window.Cifra = window.Cifra || {};
     'music-box': '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M10 15.5V8.5l5-1v6.5"/><circle cx="8.8" cy="15.6" r="1.4"/><circle cx="13.8" cy="14.1" r="1.4"/>',
     'heart-file': '<path d="M14 20.5H8.5a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3V10"/><path d="M17.2 20.6s-3.7-2.2-3.7-4.6a1.9 1.9 0 0 1 3.7-.6 1.9 1.9 0 0 1 3.7.6c0 2.4-3.7 4.6-3.7 4.6z"/>',
     'history': '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
+    thumb: '<path d="M7.5 10.5v9.5H4.5a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1zM7.5 10.5l3.6-6.6a1.8 1.8 0 0 1 3.3 1.3l-.8 3.8h5.2a2 2 0 0 1 2 2.4l-1.3 6.6a2 2 0 0 1-2 1.6H7.5"/>',
+    target: '<circle cx="11" cy="13" r="7.5"/><circle cx="11" cy="13" r="3.5"/><path d="M11 13l8-8M15.5 4.5v4h4"/>',
     file: '<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>',
   };
   C.icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
