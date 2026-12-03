@@ -20,7 +20,7 @@ window.Cifra = window.Cifra || {};
   function setStatus(s) { Cloud.status = s; Cloud.onStatus && Cloud.onStatus(s); }
 
   async function api(path, opts = {}) {
-    const r = await fetch(`${API}/${path}`, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts));
+    const r = await fetch(`${API}/${path}`, Object.assign({ credentials: 'same-origin', keepalive: opts.method === 'POST' && (opts.body || '').length < 60000, headers: { 'Content-Type': 'application/json' } }, opts));
     let data = {};
     try { data = await r.json(); } catch (e) { /* resposta vazia */ }
     if (!r.ok) { const err = new Error(data.error || 'HTTP ' + r.status); err.status = r.status; throw err; }
@@ -81,6 +81,7 @@ window.Cifra = window.Cifra || {};
       db.songs.splice(i, 1); delete sync.songs[r.id];
       return true;
     }
+    if (!local && sync.songs[r.id] !== undefined) return false; // apagada neste aparelho, exclusão ainda vai ser enviada
     const incoming = C.migrateSong(Object.assign({}, r.data, { id: r.id }));
     const h = songHash(incoming);
     if (local && songHash(local) === h) { sync.songs[r.id] = h; return false; }
@@ -100,6 +101,7 @@ window.Cifra = window.Cifra || {};
       db.folders.splice(i, 1); delete sync.folders[r.id];
       return true;
     }
+    if (!local && sync.folders[r.id] !== undefined) return false; // apagada neste aparelho, exclusão ainda vai ser enviada
     const incoming = { id: r.id, name: r.name, parentId: r.parentId || null, createdAt: r.createdAt || 0 };
     const h = folderHash(incoming);
     if (local && folderHash(local) === h) { sync.folders[r.id] = h; return false; }
@@ -134,7 +136,7 @@ window.Cifra = window.Cifra || {};
     if (!user) return;
     clearTimeout(pushT);
     setStatus('pending');
-    pushT = setTimeout(push, 900);
+    pushT = setTimeout(() => { pushT = null; push(); }, 900);
   };
 
   async function push() {
@@ -178,6 +180,10 @@ window.Cifra = window.Cifra || {};
   async function flush() { clearTimeout(pushT); await push(); }
   Cloud.flush = flush;
   window.addEventListener('online', () => user && push());
+  // ao fechar/atualizar ou trocar de aba, envia na hora o que estiver pendente
+  const flushNow = () => { if (user && pushT) { clearTimeout(pushT); pushT = null; push(); } };
+  window.addEventListener('pagehide', flushNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushNow(); });
 
   // ---------- busca alterações de outros aparelhos ----------
   async function poll() {

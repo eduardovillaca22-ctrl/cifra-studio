@@ -1245,7 +1245,6 @@
         local.settings = Object.assign(local.settings || {}, { migrated: true });
         localStorage.setItem(C.LOCAL_KEY, JSON.stringify(local));
       }
-      if (!db.songs.length && !db.folders.length) C.seedExample();
       C.saveDB(true);
       renderTree();
       const cur = song && db.songs.find((x) => x.id === song.id);

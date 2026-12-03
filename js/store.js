@@ -18,7 +18,6 @@ window.Cifra = window.Cifra || {};
       const raw = localStorage.getItem(KEY);
       if (raw) db = Object.assign(empty(), JSON.parse(raw));
     } catch (e) { console.warn('Falha ao ler dados', e); }
-    if (!db.songs.length && !db.folders.length && opts.seed !== false) seed();
     db.songs.forEach(migrate);
     return db;
   };
