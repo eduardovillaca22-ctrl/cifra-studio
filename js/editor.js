@@ -100,7 +100,7 @@ window.Cifra = window.Cifra || {};
       const chr = isPad ? ' ' : text[i];
       const type = chr === ' ' ? 's' : 'w';
       if (!hasTok || at.has(i) || type !== prevType || isPad) {
-        const tok = el('span', 'tok');
+        const tok = el('span', isPad && i > maxPos ? 'tok tail' : 'tok');
         const cd = el('span', 'cd');
         if (at.has(i)) { cd.textContent = at.get(i); cd.dataset.p = i; }
         tok.appendChild(cd);
@@ -174,7 +174,9 @@ window.Cifra = window.Cifra || {};
 
   E.bind = function () {
     sheetEl = $('#sheet');
+    const reading = () => document.body.classList.contains('reading');
     sheetEl.addEventListener('pointerdown', (e) => {
+      if (reading()) return;
       const cd = e.target.closest('.cd');
       if (cd && cd.textContent) {
         const L = lineOf(cd);
@@ -234,6 +236,7 @@ window.Cifra = window.Cifra || {};
       E.openPopover(d.bid, d.li, d.pos);
     });
     sheetEl.addEventListener('click', (e) => {
+      if (reading()) return;
       const ch = e.target.closest('.ch');
       if (!ch) return;
       const L = lineOf(ch);
@@ -244,6 +247,7 @@ window.Cifra = window.Cifra || {};
       E.openPopover(L.bid, L.li, pos);
     });
     sheetEl.addEventListener('contextmenu', (e) => {
+      if (reading()) return;
       const cd = e.target.closest('.cd');
       if (cd && cd.textContent) { e.preventDefault(); const L = lineOf(cd); setChord(L.bid, L.li, +cd.dataset.p, ''); H.toast('Acorde removido'); }
     });

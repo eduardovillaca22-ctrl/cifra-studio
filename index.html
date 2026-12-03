@@ -39,7 +39,9 @@
   <!-- ========== Música ========== -->
   <main id="main">
     <div class="topbar only-mobile">
-      <button class="icon-btn" id="openSidebar">☰</button><span>Cifra Studio</span>
+      <button class="icon-btn" id="openSidebar" title="Biblioteca">☰</button>
+      <div class="top-title"><b id="topTitle">Cifra Studio</b><small id="topArtist"></small></div>
+      <button class="btn small" id="btnEditMode">✏️ Editar</button>
     </div>
     <div id="empty" class="empty hidden">
       <div class="empty-icon">♪</div>
@@ -55,6 +57,7 @@
           <input id="fTitle" class="title-input" placeholder="Nome da música" spellcheck="false">
           <input id="fArtist" class="artist-input" placeholder="Autor / artista" spellcheck="false">
           <div class="crumbs" id="crumbs"></div>
+          <div class="read-meta" id="readMeta"></div>
         </div>
         <div class="head-actions">
           <button class="btn" id="btnStage" title="Esconde a edição e deixa só a cifra para tocar, com rolagem automática">🎤 Modo palco</button>
@@ -190,6 +193,16 @@
   <button id="scrollMain" hidden></button>
   <div class="scroll-bar" id="scrollBar"></div>
 </div>
+
+<!-- Barra inferior do celular (modo leitura) -->
+<nav class="mbar" id="mbar">
+  <button data-m="tom"><span class="mi">♯♭</span><small>Tom</small></button>
+  <button data-m="font"><span class="mi">Aa</span><small>Texto</small></button>
+  <button data-m="scroll"><span class="mi">⇣</span><small>Rolagem</small></button>
+  <button data-m="chords"><span class="mi">♫</span><small>Acordes</small></button>
+  <button data-m="more"><span class="mi">⋯</span><small>Mais</small></button>
+</nav>
+<div class="msheet hidden" id="msheet"><div class="msheet-card" id="msheetCard"></div></div>
 
 <!-- Login -->
 <div id="auth" class="auth hidden">

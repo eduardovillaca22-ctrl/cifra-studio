@@ -231,6 +231,7 @@
   // Abrir / criar músicas
   // ---------------------------------------------------------
   function createSong(folderId) {
+    editMode = true;
     const s = C.newSong(folderId === undefined ? currentFolder : folderId);
     if (s.folderId) db.settings.openFolders[s.folderId] = true;
     openSong(s.id);
@@ -260,6 +261,8 @@
     $('#fBpm').value = song.bpm;
     renderCrumbs();
     renderMeta();
+    renderReadMeta();
+    applyMode();
     renderChordStrip();
     renderRhythm();
     renderPalette();
@@ -752,8 +755,8 @@
     $('#openSidebar').onclick = () => $('#sidebar').classList.add('open');
     $('#closeSidebar').onclick = closeSidebarMobile;
 
-    $('#fTitle').oninput = (e) => { song.title = e.target.value; change('title'); };
-    $('#fArtist').oninput = (e) => { song.artist = e.target.value; change('title'); };
+    $('#fTitle').oninput = (e) => { song.title = e.target.value; change('title'); renderReadMeta(); };
+    $('#fArtist').oninput = (e) => { song.artist = e.target.value; change('title'); renderReadMeta(); };
     $('#fKey').oninput = (e) => { song.key = e.target.value.trim(); change('key'); renderPalette(); renderMeta(); };
     $('#fInstrument').onchange = (e) => {
       const was = isKeys();
@@ -773,9 +776,10 @@
       song.voicingIdx = {};
       if (song.key && C.parseChord(song.key)) { song.key = tr(song.key); $('#fKey').value = song.key; }
       if (stamp) stamp = tr(stamp);
-      C.Editor.render(); change('transpose'); renderMeta();
+      C.Editor.render(); change('transpose'); renderMeta(); renderReadMeta();
       toast(`Transposto ${d > 0 ? '+' : '−'}½ tom${song.key ? ' · tom: ' + song.key : ''}`);
     };
+    C._transpose = transpose;
     $('#trUp').onclick = () => transpose(1);
     $('#trDown').onclick = () => transpose(-1);
 
@@ -815,7 +819,7 @@
     };
     $('#rBars').onchange = (e) => { song.rhythm.barsPerChord = +e.target.value; change('rhythm'); restartIfPlaying(); };
     $('#btnPlay').onclick = togglePlay;
-    const setBpm = (v) => { song.bpm = Math.max(30, Math.min(260, Math.round(v) || 90)); $('#fBpm').value = song.bpm; change('bpm'); };
+    const setBpm = (v) => { song.bpm = Math.max(30, Math.min(260, Math.round(v) || 90)); $('#fBpm').value = song.bpm; change('bpm'); renderReadMeta(); };
     $('#fBpm').onchange = (e) => { setBpm(+e.target.value); restartIfPlaying(); };
     $('#bpmUp').onclick = () => { setBpm(song.bpm + 2); restartIfPlaying(); };
     $('#bpmDown').onclick = () => { setBpm(song.bpm - 2); restartIfPlaying(); };
@@ -865,6 +869,7 @@
       C.saveDB();
     }));
     initScroll();
+    initMobile();
   }
 
   // aplica preferências e abre a última música
@@ -1005,9 +1010,11 @@
     if (!bar) return;
     const stage = document.body.classList.contains('stage');
     let h = '';
+    bar.classList.remove('idle');
     if (recording) {
       h = `<span class="rec-dot">●</span><span class="rec-time" id="recTime">${fmt((performance.now() - recording.t0) / 1000)}</span><span class="rec-hint">Toque e role a tela no seu ritmo</span><button class="btn small primary" id="recSave">■ Parar e salvar</button><button class="btn small" id="recCancel">Cancelar</button>`;
     } else if (!scrollMode) {
+      bar.classList.add('idle');
       h = `<button class="btn primary" id="scrollMainB">⇣ Rolar</button>${stage ? '<button class="btn small" id="stageExitB">Sair do palco</button>' : ''}`;
     } else {
       h = `<button class="btn ${scrollPaused ? 'primary' : ''}" id="scrollMainB">${scrollPaused ? '▶' : '❚❚'}</button>`;
@@ -1276,6 +1283,127 @@
     } finally {
       const b = $('#boot'); if (b) b.remove();
     }
+  }
+
+
+  // ---------------------------------------------------------
+  // Celular: modo leitura (estilo site de cifras) x modo edição
+  // ---------------------------------------------------------
+  const mq = window.matchMedia('(max-width: 860px)');
+  let editMode = false;
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } };
+
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = t === 'light' ? '#ffffff' : '#0e1014';
+  }
+  applyTheme(lsGet('cifra-theme', mq.matches ? 'light' : 'dark'));
+  document.documentElement.style.setProperty('--read-size', lsGet('cifra-read-size', '17') + 'px');
+  document.body.classList.toggle('hide-chords', lsGet('cifra-hide-chords', '0') === '1');
+
+  function isReading() { return document.body.classList.contains('reading'); }
+  function applyMode() {
+    const reading = mq.matches && !editMode && !!song;
+    const was = isReading();
+    document.body.classList.toggle('reading', reading);
+    const b = $('#btnEditMode');
+    if (b) { b.textContent = editMode ? '✓ Pronto' : '✏️ Editar'; b.classList.toggle('primary', editMode); b.style.display = song ? '' : 'none'; }
+    if (reading !== was) {
+      C.Editor.closePopover();
+      if (stamp) { stamp = null; renderPalette(); }
+      setTimeout(C.Editor.fixAllOverlaps, 30);
+    }
+    renderScrollBar();
+  }
+  function setEditMode(on) { editMode = on; applyMode(); $('#main').scrollTop = 0; if (on) toast('Modo edição: toque numa letra para colocar o acorde'); }
+
+  function renderReadMeta() {
+    if (!song) { $('#topTitle').textContent = 'Cifra Studio'; $('#topArtist').textContent = ''; return; }
+    $('#topTitle').textContent = song.title || 'Sem título';
+    $('#topArtist').textContent = song.artist || '';
+    const parts = [];
+    parts.push(`<button data-rm="tom">Tom: <b>${esc(song.key || '—')}</b></button>`);
+    if (!isKeys() && song.capo) parts.push(`<span>Capo <b>${song.capo}ª casa</b></span>`);
+    parts.push(`<span><b>${song.bpm}</b> BPM</span>`);
+    parts.push(`<button data-rm="chords">${esc(C.INSTRUMENTS[song.instrument].name)}</button>`);
+    $('#readMeta').innerHTML = parts.join('');
+    $('#readMeta').querySelectorAll('[data-rm]').forEach((x) => (x.onclick = () => openSheet(x.dataset.rm)));
+  }
+
+  // ---------- folhas da barra inferior ----------
+  function closeSheet() { $('#msheet').classList.add('hidden'); $('#msheetCard').innerHTML = ''; document.querySelectorAll('.mbar button').forEach((b) => b.classList.remove('on')); }
+  function openSheet(kind) {
+    if (!song) return;
+    if (kind === 'scroll') { closeSheet(); $('#scrollMain').click(); return; }
+    const card = $('#msheetCard');
+    let h = '';
+    if (kind === 'tom') {
+      h = `<h4>Tom</h4>
+        <div class="ms-row"><span>Tom da música<small>Sobe ou desce todos os acordes</small></span><div class="ms-step"><button data-x="tr-">−½</button><b id="msKey">${esc(song.key || '—')}</b><button data-x="tr+">+½</button></div></div>`;
+      if (!isKeys()) h += `<div class="ms-row"><span>Capotraste</span><select id="msCapo">${'<option value="0">Sem capo</option>' + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${song.capo === i + 1 ? 'selected' : ''}>${i + 1}ª casa</option>`).join('')}</select></div>`;
+    } else if (kind === 'font') {
+      const size = +lsGet('cifra-read-size', '17');
+      const theme = document.documentElement.dataset.theme;
+      h = `<h4>Texto</h4>
+        <div class="ms-row"><span>Tamanho da letra</span><div class="ms-step"><button data-x="fs-">A−</button><b id="msSize">${size}</b><button data-x="fs+">A＋</button></div></div>
+        <div class="ms-row"><span>Tema</span><div class="seg-choice" style="width:180px"><button data-x="th-light" class="${theme === 'light' ? 'on' : ''}">☀ Claro</button><button data-x="th-dark" class="${theme !== 'light' ? 'on' : ''}">☾ Escuro</button></div></div>`;
+    } else if (kind === 'chords') {
+      const hidden = document.body.classList.contains('hide-chords');
+      h = `<h4>Acordes</h4>
+        <div class="ms-row"><span>Mostrar desenhos dos acordes</span><input type="checkbox" id="msShowChords" ${hidden ? '' : 'checked'} style="width:22px;height:22px;accent-color:var(--accent)"></div>
+        <div class="ms-row"><span>Instrumento</span><select id="msInst">${Object.entries(C.INSTRUMENTS).map(([k, v]) => `<option value="${k}" ${song.instrument === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>`;
+    } else if (kind === 'more') {
+      h = `<h4>${esc(song.title || 'Música')}</h4><div class="ms-list">
+        <button data-x="edit"><span class="ic">✏️</span>Editar cifra</button>
+        <button data-x="print"><span class="ic">🖨</span>Imprimir / salvar PDF</button>
+        <button data-x="copy"><span class="ic">📋</span>Copiar como texto</button>
+        <button data-x="doc"><span class="ic">📝</span>Baixar documento Word</button>
+        <button data-x="move"><span class="ic">📁</span>Mover para pasta</button>
+        <button data-x="dup"><span class="ic">⧉</span>Duplicar</button>
+        <button data-x="del" class="danger"><span class="ic">🗑</span>Excluir música</button>
+      </div>`;
+    }
+    card.innerHTML = h;
+    $('#msheet').classList.remove('hidden');
+    document.querySelectorAll('.mbar button').forEach((b) => b.classList.toggle('on', b.dataset.m === kind || (kind === 'tom' && b.dataset.m === 'tom')));
+    card.onclick = (e) => {
+      const x = e.target.closest('[data-x]'); if (!x) return;
+      const a = x.dataset.x;
+      if (a === 'tr-' || a === 'tr+') { C._transpose(a === 'tr+' ? 1 : -1); $('#msKey').textContent = song.key || '—'; }
+      else if (a === 'fs-' || a === 'fs+') {
+        const v = Math.max(13, Math.min(28, +lsGet('cifra-read-size', '17') + (a === 'fs+' ? 1 : -1)));
+        lsSet('cifra-read-size', String(v)); document.documentElement.style.setProperty('--read-size', v + 'px'); $('#msSize').textContent = v;
+        setTimeout(C.Editor.fixAllOverlaps, 20);
+      } else if (a.startsWith('th-')) {
+        const t = a.slice(3); applyTheme(t); lsSet('cifra-theme', t);
+        card.querySelectorAll('[data-x^="th-"]').forEach((b) => b.classList.toggle('on', b === x));
+        renderChordStrip();
+      } else {
+        closeSheet();
+        if (a === 'edit') setEditMode(true);
+        else if (a === 'print') C.openPrintDialog(song, printCtx(), modalApi);
+        else if (a === 'copy' || a === 'doc') doExport(a);
+        else if (a === 'move') moveSongDialog(song);
+        else if (a === 'dup') $('#btnDuplicate').click();
+        else if (a === 'del') $('#btnDeleteSong').click();
+      }
+    };
+    const capo = card.querySelector('#msCapo');
+    if (capo) capo.onchange = () => { $('#fCapo').value = capo.value; $('#fCapo').dispatchEvent(new Event('change')); renderReadMeta(); };
+    const show = card.querySelector('#msShowChords');
+    if (show) show.onchange = () => { document.body.classList.toggle('hide-chords', !show.checked); lsSet('cifra-hide-chords', show.checked ? '0' : '1'); };
+    const inst = card.querySelector('#msInst');
+    if (inst) inst.onchange = () => { $('#fInstrument').value = inst.value; $('#fInstrument').dispatchEvent(new Event('change')); renderReadMeta(); };
+  }
+
+  function initMobile() {
+    $('#btnEditMode').onclick = () => setEditMode(!editMode);
+    document.querySelectorAll('.mbar button').forEach((b) => (b.onclick = () => openSheet(b.dataset.m)));
+    $('#msheet').addEventListener('pointerdown', (e) => { if (e.target.id === 'msheet') closeSheet(); });
+    const onChange = () => { applyMode(); setTimeout(C.Editor.fixAllOverlaps, 50); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
