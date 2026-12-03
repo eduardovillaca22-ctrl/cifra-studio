@@ -21,7 +21,7 @@ window.Cifra = window.Cifra || {};
           <div class="opt-group"><span>Tamanho da letra</span>${seg('size', [[11, 'P'], [13, 'M'], [15, 'G'], [18, 'GG']], o.size)}</div>
           <div class="opt-group"><span>Folha</span>${seg('orientation', [['portrait', '▯ Em pé'], ['landscape', '▭ Deitada']], o.orientation)}</div>
           <div class="opt-group"><span>Incluir</span>
-            ${song.cover ? chk('cover', 'Foto da música (pequena)', o.cover) : ''}
+            <div class="pr-cover-opt">${chk('cover', 'Foto da música (pequena)', o.cover)}${ctx.pickCover ? `<button type="button" class="btn small" id="prPickCover">${song.cover ? 'Trocar foto' : 'Escolher foto'}</button>` : ''}</div>
             ${chk('diagrams', 'Desenhos dos acordes', o.diagrams)}
             ${chk('tabs', 'Tablaturas (dedilhados e solos)', o.tabs)}
             ${chk('meta', 'Tom, capotraste e BPM', o.meta)}
@@ -53,6 +53,15 @@ window.Cifra = window.Cifra || {};
         save(o); refresh();
       }));
       card.querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => { o[c.dataset.opt] = c.checked; save(o); refresh(); }));
+      const pc = card.querySelector('#prPickCover');
+      if (pc) pc.onclick = async () => {
+        const ok = await ctx.pickCover();
+        if (!ok) return;
+        o.cover = true; save(o);
+        const cb = card.querySelector('input[data-opt="cover"]'); if (cb) cb.checked = true;
+        pc.textContent = 'Trocar foto';
+        refresh();
+      };
       card.querySelector('#prCancel').onclick = () => { card.classList.remove('print-dialog'); modal.close(); };
       card.querySelector('#prGo').onclick = () => { card.classList.remove('print-dialog'); modal.close(); C.Export.print(song, ctx, o); };
       refresh();

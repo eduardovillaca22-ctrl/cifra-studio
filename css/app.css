@@ -1012,3 +1012,11 @@ body.reading .song-cover { position: absolute; right: 18px; top: 10px; }
 body.reading .song-head.with-cover .title-input, body.reading .song-head.with-cover .artist-input { width: calc(100% - 100px); }
 @media (min-width: 861px) { body.reading .song-cover { right: 0; top: 40px; } }
 .m-thumb img { border-radius: 9px; }
+/* folha impressa sem cabeçalho/rodapé do navegador */
+.print-frame { width: 100%; border-collapse: collapse; }
+.print-frame td { padding: 0; }
+.print-frame .pf-space { height: 12mm; }
+.print-frame .pf-body { padding: 0 13mm; }
+.pr-cover-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pr-cover-opt .btn { padding: 4px 10px; font-size: 12px; }
+@media print { html, body { margin: 0 !important; padding: 0 !important; } }

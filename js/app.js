@@ -1035,7 +1035,11 @@
   // ---------------------------------------------------------
   // Exportação / importação
   // ---------------------------------------------------------
-  const printCtx = () => ({ chords: songChords().filter((c) => C.parseChord(c)), diagramFor: (n, w, color, accent, ink) => diagramFor(n, w, color, accent, ink) });
+  const printCtx = () => ({
+    chords: songChords().filter((c) => C.parseChord(c)),
+    diagramFor: (n, w, color, accent, ink) => diagramFor(n, w, color, accent, ink),
+    pickCover: async () => { const d = await pickImage(); if (!d) return false; song.cover = d; song.updatedAt = Date.now(); C.saveDB(); renderSongCover(); return true; },
+  });
   async function doExport(kind) {
     $('#exportMenu').classList.remove('open');
     const ctx = printCtx();

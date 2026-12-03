@@ -199,10 +199,12 @@ window.Cifra = window.Cifra || {};
 
   X.print = function (song, ctx, o = {}) {
     const root = document.getElementById('print-root');
-    root.innerHTML = X.printHTML(song, ctx, o);
+    // margem 0 na página = o navegador não imprime data/hora/título/endereço nos cantos.
+    // As margens de verdade vêm do cabeçalho/rodapé vazios da tabela, que se repetem em cada folha.
+    root.innerHTML = `<table class="print-frame"><thead><tr><td><div class="pf-space"></div></td></tr></thead><tbody><tr><td class="pf-body">${X.printHTML(song, ctx, o)}</td></tr></tbody><tfoot><tr><td><div class="pf-space"></div></td></tr></tfoot></table>`;
     let st = document.getElementById('pageStyle');
     if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
-    st.textContent = `@page { size: A4 ${o.orientation === 'landscape' ? 'landscape' : 'portrait'}; margin: 12mm; }`;
+    st.textContent = `@page { size: A4 ${o.orientation === 'landscape' ? 'landscape' : 'portrait'}; margin: 0; }`;
     const prevTitle = document.title;
     document.title = (song.title || 'cifra') + (song.artist ? ' - ' + song.artist : '');
     setTimeout(() => { window.print(); document.title = prevTitle; }, 80);
