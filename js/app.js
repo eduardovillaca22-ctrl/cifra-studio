@@ -1630,12 +1630,14 @@
       <div class="acc-photo"><div class="avatar big" id="accAvatar"></div><div><button class="btn small" id="accPhoto">${C.icon('image')} Trocar foto</button> ${u.avatar ? `<button class="btn small ghost" id="accPhotoDel">Remover</button>` : ''}</div></div>
       <label class="field" style="margin-bottom:10px"><span>Nome</span><input class="full" id="accName" value="${esc(C.Cloud.displayName())}"></label>
       <p style="margin:0 0 10px">E-mail: <b style="color:var(--text)">${esc(u.email)}</b></p>
+      <div class="ms-row" style="border:0;padding:0 0 12px"><span>Cor do app</span><div class="seg-choice" style="width:200px" id="accTheme"><button data-t="dark" class="${document.documentElement.dataset.theme !== 'light' ? 'on' : ''}">☾ Escuro</button><button data-t="light" class="${document.documentElement.dataset.theme === 'light' ? 'on' : ''}">☀ Claro</button></div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><label class="field" style="flex:1;min-width:160px"><span>Senha atual</span><input class="full" id="accCur" type="password" placeholder="para trocar a senha" autocomplete="current-password"></label>
       <label class="field" style="flex:1;min-width:160px"><span>Nova senha</span><input class="full" id="accPass" type="password" placeholder="mínimo 6 caracteres" autocomplete="new-password"></label></div>
       <p style="margin-top:12px;font-size:12px">Suas músicas ficam salvas na nuvem e aparecem em qualquer aparelho em que você entrar com esta conta.</p>
       <div class="row"><button class="btn danger" id="accOut" style="margin-right:auto">Sair da conta</button><button class="btn" id="accCancel">Fechar</button><button class="btn primary" id="accSave">Salvar</button></div>`, (card) => {
       card.querySelector('#accCancel').onclick = closeModal;
       renderAvatar(card.querySelector('#accAvatar'));
+      card.querySelector('#accTheme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; setTheme(b.dataset.t); card.querySelectorAll('#accTheme button').forEach((x) => x.classList.toggle('on', x === b)); };
       card.querySelector('#accPhoto').onclick = async () => {
         const d = await pickImage(256); if (!d) return;
         try { await C.Cloud.updateAvatar(d); renderAvatar(card.querySelector('#accAvatar')); renderAccount(); toast('Foto de perfil salva ✓'); } catch (e) { toast(C.Cloud.errorText(e)); }
@@ -1801,6 +1803,8 @@
 
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
+    const tb = document.getElementById('btnTheme');
+    if (tb) { tb.innerHTML = C.icon(t === 'light' ? 'moon' : 'sun'); tb.title = t === 'light' ? 'Mudar para tema escuro' : 'Mudar para tema claro'; }
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = t === 'light' ? '#ffffff' : '#0e1014';
   }
@@ -2127,7 +2131,10 @@
     if (mf) mf.oninput = () => { $('#libFilter').value = mf.value; const pos = mf.selectionStart; renderLibraryMobile(); const n = $('#mFilter'); n.focus(); n.setSelectionRange(pos, pos); };
   }
 
+  function setTheme(t) { applyTheme(t); lsSet('cifra-theme', t); if (song) renderChordStrip(); }
   function initMobileNav() {
+    $('#btnTheme').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    applyTheme(document.documentElement.dataset.theme || 'dark');
     document.querySelectorAll('#tabbar button').forEach((b) => (b.onclick = () => {
       const t = b.dataset.tab;
       if (t === 'more') { openMoreSheet(); return; }
